@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::gpu::ProcessGpuUsage;
+use crate::metrics::gpu::ProcessGpuUsage;
 
 #[derive(Debug, Clone)]
 pub struct ProcessEntry {
@@ -128,6 +128,13 @@ impl DesktopIndex {
                         by_stem
                             .entry(stem.to_ascii_lowercase())
                             .or_insert_with(|| parsed.name.clone());
+                        if let Some((_, tail)) = stem.rsplit_once('.')
+                            && tail.len() >= 3
+                        {
+                            by_stem
+                                .entry(tail.to_ascii_lowercase())
+                                .or_insert_with(|| parsed.name.clone());
+                        }
                     }
                     if let Some(exec_bin) = parsed.exec_bin {
                         by_exec
@@ -164,25 +171,46 @@ impl DesktopIndex {
             && let Some(bin) = Path::new(first_arg).file_name().and_then(|s| s.to_str())
         {
             let key = bin.to_ascii_lowercase();
-            if let Some(name) = self.by_exec.get(&key) {
+            if let Some(name) = self.lookup_key(&key) {
                 return Some(name.clone());
             }
-            if let Some(name) = self.by_stem.get(&key) {
+            if let Some(stripped) = strip_launcher_suffix(&key)
+                && let Some(name) = self.lookup_key(stripped)
+            {
                 return Some(name.clone());
             }
         }
 
         // 3. Fallback to comm
         let comm_low = comm.to_ascii_lowercase();
-        if let Some(name) = self.by_exec.get(&comm_low) {
+        if let Some(name) = self.lookup_key(&comm_low) {
             return Some(name.clone());
         }
-        if let Some(name) = self.by_stem.get(&comm_low) {
+        if let Some(stripped) = strip_launcher_suffix(&comm_low)
+            && let Some(name) = self.lookup_key(stripped)
+        {
             return Some(name.clone());
         }
 
         None
     }
+
+    fn lookup_key(&self, key: &str) -> Option<&String> {
+        self.by_exec.get(key).or_else(|| self.by_stem.get(key))
+    }
+}
+
+fn strip_launcher_suffix(name: &str) -> Option<&str> {
+    for suffix in [
+        "-editor", "-bin", "-wrapped", "-desktop", "-app", "-client",
+    ] {
+        if let Some(stem) = name.strip_suffix(suffix)
+            && stem.len() >= 3
+        {
+            return Some(stem);
+        }
+    }
+    None
 }
 
 pub struct ParsedDesktop {
@@ -310,7 +338,7 @@ impl ProcessCollector {
     pub fn sample(
         &mut self,
         total_cpu_ticks_delta: u64,
-        gpu_pid_map: &HashMap<u32, ProcessGpuUsage>,
+        pid_gpu_map: &HashMap<u32, ProcessGpuUsage>,
     ) -> ProcessSnapshot {
         let now = Instant::now();
         let dt_secs = self
@@ -378,8 +406,6 @@ impl ProcessCollector {
                 stat.rss_pages.saturating_mul(self.page_size)
             };
 
-            let gpu = gpu_pid_map.get(&pid).copied().unwrap_or_default();
-
             let display_name = if !cmdline.is_empty() {
                 if let Some(app_name) = self
                     .desktop_index
@@ -392,6 +418,8 @@ impl ProcessCollector {
             } else {
                 stat.comm.clone()
             };
+
+            let gpu = pid_gpu_map.get(&pid).copied().unwrap_or_default();
 
             entries.push(ProcessEntry {
                 pid,
@@ -406,7 +434,7 @@ impl ProcessCollector {
                 memory_bytes,
                 swap_bytes: status.vm_swap_bytes,
                 drive_bytes_per_sec,
-                gpu_pct: gpu.gpu_pct,
+                gpu_pct: gpu.gpu_pct.clamp(0.0, 100.0),
                 gpu_mem_bytes: gpu.vram_bytes,
                 cgroup,
             });
@@ -908,8 +936,8 @@ StartupWMClass=discord
                 memory_bytes: 300_000_000,
                 swap_bytes: 5_000_000,
                 drive_bytes_per_sec: 2048.0,
-                gpu_pct: 1.0,
-                gpu_mem_bytes: 100_000_000,
+                gpu_pct: 12.5,
+                gpu_mem_bytes: 120_000_000,
                 cgroup: String::new(),
             },
             ProcessEntry {
@@ -937,7 +965,25 @@ StartupWMClass=discord
         assert_eq!(snap.apps[0].all_pids.len(), 2);
         assert!((snap.apps[0].cpu_pct - 4.0).abs() < 0.01);
         assert_eq!(snap.apps[0].memory_bytes, 500_000_000);
+        assert!((snap.apps[0].gpu_pct - 12.5).abs() < 0.01);
+        assert_eq!(snap.apps[0].gpu_mem_bytes, 170_000_000);
         assert_eq!(snap.process_tree.len(), 1);
         assert_eq!(snap.process_tree[0].entry.comm, "systemd-udevd");
+    }
+
+    #[test]
+    fn desktop_index_matches_reverse_dns_and_launcher_suffix() {
+        let mut by_stem = HashMap::new();
+        // Simulates /usr/share/applications/dev.zed.Zed.desktop tail indexing
+        by_stem.insert("dev.zed.zed".to_string(), "Zed".to_string());
+        by_stem.insert("zed".to_string(), "Zed".to_string());
+        let mut by_exec = HashMap::new();
+        by_exec.insert("zeditor".to_string(), "Zed".to_string());
+
+        let index = DesktopIndex { by_exec, by_stem };
+        assert_eq!(
+            index.match_process("zed-editor", "/usr/lib/zed/zed-editor --socket", ""),
+            Some("Zed".to_string())
+        );
     }
 }
