@@ -81,6 +81,18 @@ pub fn format_uptime(secs: u64) -> String {
     format!("{days:02}:{hours:02}:{mins:02}:{s:02}")
 }
 
+pub fn format_duration_hm(secs: u64) -> String {
+    let hours = secs / 3600;
+    let mins = (secs % 3600) / 60;
+    if hours > 0 {
+        format!("{hours}h {mins}m")
+    } else if mins > 0 {
+        format!("{mins}m")
+    } else {
+        "< 1m".to_string()
+    }
+}
+
 pub fn format_pct(pct: f64) -> String {
     if pct >= 99.95 {
         "100%".to_string()

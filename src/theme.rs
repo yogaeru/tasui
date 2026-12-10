@@ -83,6 +83,8 @@ pub struct Theme {
     pub network_tx: Color,
     pub network_rx: Color,
     pub network_fill: Color,
+    pub battery: Color,
+    pub battery_fill: Color,
 }
 
 impl Default for Theme {
@@ -323,6 +325,9 @@ impl Theme {
         );
         let network_fill = blend_color(network_tx, surface_rgb, 0.30);
 
+        let battery = tokens.secondary;
+        let battery_fill = blend_color(battery, surface_rgb, 0.32);
+
         Self {
             source_label,
             preset_id,
@@ -356,6 +361,8 @@ impl Theme {
             network_tx,
             network_rx,
             network_fill,
+            battery,
+            battery_fill,
         }
     }
 
