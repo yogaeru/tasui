@@ -251,12 +251,7 @@ fn render_process_details(
             t.muted,
             t.text,
         ),
-        summary_kv(
-            "Total I/O",
-            &io_total,
-            t.muted,
-            t.disk,
-        ),
+        summary_kv("PID", &d.pid.to_string(), t.muted, t.text),
     ];
     let right_summary = vec![
         summary_kv("CPU", &format_pct(d.cpu_pct), t.muted, t.cpu),
@@ -267,8 +262,8 @@ fn render_process_details(
             t.memory,
         ),
         summary_kv(
-            "Drive Rate",
-            &format_rate_bytes(d.drive_bytes_per_sec),
+            "Drive I/O",
+            &format!("{} ({io_total})", format_rate_bytes(d.drive_bytes_per_sec)),
             t.muted,
             t.disk,
         ),
