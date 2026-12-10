@@ -233,7 +233,7 @@ border_style = "rounded"
 # JetBrainsMono Nerd Font glyphs (set false for plain ASCII/Unicode fallback)
 icons = true
 
-# Inherit terminal transparency (overrides background token to Color::Reset)
+# Inherit terminal transparency (overrides background and panel surfaces to Color::Reset)
 transparent_background = false
 
 # Render subtle grid lines inside 1-minute Braille area graphs

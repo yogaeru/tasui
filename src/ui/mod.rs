@@ -772,4 +772,48 @@ mod tests {
             y3 - 1
         );
     }
+
+    #[test]
+    fn transparent_background_clears_all_panel_surfaces() {
+        let cfg = Config {
+            transparent_background: true,
+            ..Default::default()
+        };
+        let (theme, warn) = Theme::resolve(Some("kanagawa"), cfg.transparent_background);
+        assert!(warn.is_none());
+
+        let backend = TestBackend::new(120, 36);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new(cfg, None, theme, None, ActiveTab::Performance, 1000, None);
+        app.apply_snapshot(sample_snapshot());
+
+        terminal.draw(|f| render(f, &mut app)).unwrap();
+        let buf = terminal.backend().buffer().clone();
+
+        // Unselected sidebar card interior (device 1)
+        let card1 = app.hit_map.device_cards[1].0;
+        assert_eq!(
+            buf.cell((card1.x + 2, card1.y + 1)).unwrap().bg,
+            ratatui::style::Color::Reset
+        );
+        // Main chart area interior
+        assert_eq!(
+            buf.cell((50, 10)).unwrap().bg,
+            ratatui::style::Color::Reset
+        );
+        // Right stats panel interior
+        assert_eq!(
+            buf.cell((100, 10)).unwrap().bg,
+            ratatui::style::Color::Reset
+        );
+
+        // Apps tab table body
+        app.switch_tab(ActiveTab::Apps);
+        terminal.draw(|f| render(f, &mut app)).unwrap();
+        let apps_buf = terminal.backend().buffer().clone();
+        assert_eq!(
+            apps_buf.cell((40, 20)).unwrap().bg,
+            ratatui::style::Color::Reset
+        );
+    }
 }

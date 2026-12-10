@@ -369,6 +369,7 @@ impl Theme {
     pub fn with_transparent(mut self, transparent: bool) -> Self {
         if transparent {
             self.background = Color::Reset;
+            self.surface = Color::Reset;
             self.surface_dim = Color::Reset;
         }
         self
@@ -654,6 +655,8 @@ mod tests {
         }
         let nord = Theme::from_preset("nord").unwrap().with_transparent(true);
         assert_eq!(nord.background, Color::Reset);
+        assert_eq!(nord.surface, Color::Reset);
+        assert_eq!(nord.surface_dim, Color::Reset);
     }
 
     #[test]
