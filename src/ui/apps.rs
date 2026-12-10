@@ -172,17 +172,35 @@ fn render_table(
         }
     };
 
-    let mut widths: Vec<Constraint> = vec![
-        Constraint::Min(22),
-        Constraint::Length(7),
-        Constraint::Length(8),
-        Constraint::Length(10),
-        Constraint::Length(10),
-        Constraint::Length(10),
+    let mut header_cols: Vec<(Constraint, SortColumn)> = vec![
+        (Constraint::Min(22), SortColumn::Name),
+        (Constraint::Length(7), SortColumn::Pid),
+        (Constraint::Length(8), SortColumn::Cpu),
+        (Constraint::Length(10), SortColumn::Memory),
+        (Constraint::Length(10), SortColumn::Swap),
+        (Constraint::Length(10), SortColumn::Drive),
     ];
     if show_gpu {
-        widths.push(Constraint::Length(7));
-        widths.push(Constraint::Length(10));
+        header_cols.push((Constraint::Length(8), SortColumn::Gpu));
+        header_cols.push((Constraint::Length(10), SortColumn::GpuMem));
+    }
+
+    let widths: Vec<Constraint> = header_cols.iter().map(|(c, _)| *c).collect();
+    let header_area = Rect {
+        x: inner.x,
+        y: inner.y,
+        width: inner.width,
+        height: header_h,
+    };
+    let header_rects = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints(widths.clone())
+        .spacing(1)
+        .split(header_area);
+    for (idx, (_, sort_col)) in header_cols.iter().enumerate() {
+        if let Some(&r) = header_rects.get(idx) {
+            app.hit_map.apps_headers.push((r, *sort_col));
+        }
     }
 
     let mut header_cells = vec![
@@ -226,9 +244,9 @@ fn render_table(
 
     if show_gpu {
         header_cells.push(Cell::from(vec![
-            Line::from(format!("{:>6}", format!("GPU{}", sort_arrow(SortColumn::Gpu)))),
+            Line::from(format!("{:>7}", format!("GPU{}", sort_arrow(SortColumn::Gpu)))),
             Line::from(Span::styled(
-                format!("{:>6}", format_pct(gpu_peak_pct)),
+                format!("{:>7}", format_pct(gpu_peak_pct)),
                 Style::default().fg(t.gpu),
             )),
         ]));
@@ -250,7 +268,7 @@ fn render_table(
 
     let start = app.apps.scroll_offset;
     let end = (start + body_h).min(app.apps.rows.len());
-    let name_col_w = inner.width.saturating_sub(if show_gpu { 68 } else { 50 }) as usize;
+    let name_col_w = inner.width.saturating_sub(if show_gpu { 69 } else { 50 }) as usize;
 
     let mut table_rows = Vec::with_capacity(end.saturating_sub(start));
     for (vis_idx, row_idx) in (start..end).enumerate() {
@@ -334,10 +352,27 @@ fn render_table(
         ];
 
         if show_gpu {
-            cells.push(Cell::from(format!("{:>6}", format_pct(r.gpu_pct))));
-            cells.push(Cell::from(format!(
-                "{:>9}",
-                format_bytes_compact(r.gpu_mem_bytes)
+            let gpu_style = if !is_selected && r.gpu_pct >= 70.0 {
+                Style::default().fg(t.error)
+            } else if !is_selected && r.gpu_pct >= 25.0 {
+                Style::default().fg(t.warning)
+            } else if !is_selected && r.gpu_pct > 0.0 {
+                Style::default().fg(t.gpu)
+            } else {
+                row_style
+            };
+            let vram_style = if !is_selected && r.gpu_mem_bytes > 0 {
+                Style::default().fg(t.gpu)
+            } else {
+                row_style
+            };
+            cells.push(Cell::from(Span::styled(
+                format!("{:>7}", format_pct(r.gpu_pct)),
+                gpu_style,
+            )));
+            cells.push(Cell::from(Span::styled(
+                format!("{:>9}", format_bytes_compact(r.gpu_mem_bytes)),
+                vram_style,
             )));
         }
 

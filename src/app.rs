@@ -607,8 +607,13 @@ impl App {
                 memory_bytes: procs.process_tree.iter().map(sum_node_mem).sum(),
                 swap_bytes: procs.process_tree.iter().map(sum_node_swap).sum(),
                 drive_bytes_per_sec: procs.process_tree.iter().map(sum_node_drive).sum(),
-                gpu_pct: 0.0,
-                gpu_mem_bytes: 0,
+                gpu_pct: procs
+                    .process_tree
+                    .iter()
+                    .map(sum_node_gpu_pct)
+                    .sum::<f64>()
+                    .clamp(0.0, 100.0),
+                gpu_mem_bytes: procs.process_tree.iter().map(sum_node_gpu_mem).sum(),
                 primary_entry: None,
             });
 
@@ -808,6 +813,16 @@ impl App {
         };
     }
 
+    pub fn set_sort_column(&mut self, col: SortColumn) {
+        if self.apps.sort_col == col {
+            self.apps.sort_desc = !self.apps.sort_desc;
+        } else {
+            self.apps.sort_col = col;
+            self.apps.sort_desc = !matches!(col, SortColumn::Name | SortColumn::Pid);
+        }
+        self.rebuild_apps_rows();
+    }
+
     pub fn open_details_modal(&mut self) {
         if self.tab != ActiveTab::Apps {
             return;
@@ -819,7 +834,16 @@ impl App {
             self.set_toast("Select a specific App or Process row", true);
             return;
         };
-        let details = load_process_details(entry);
+        let mut details = load_process_details(entry);
+        if row.pid.is_none() {
+            details.name = format!("{} ({} PIDs)", row.name, row.all_pids.len());
+            details.cpu_pct = row.cpu_pct;
+            details.memory_bytes = row.memory_bytes;
+            details.swap_bytes = row.swap_bytes;
+            details.drive_bytes_per_sec = row.drive_bytes_per_sec;
+            details.gpu_pct = row.gpu_pct;
+            details.gpu_mem_bytes = row.gpu_mem_bytes;
+        }
         self.modal = ModalState::ProcessDetails {
             details: Box::new(details),
             scroll: 0,
@@ -934,6 +958,14 @@ fn append_process_node_rows(
     let has_kids = !node.children.is_empty();
     let mut row = row_from_proc_entry(&node.entry, depth, has_kids, is_collapsed);
     row.all_pids = collect_node_pids(node);
+    if has_kids && is_collapsed {
+        row.cpu_pct = sum_node_cpu(node).clamp(0.0, 100.0);
+        row.memory_bytes = sum_node_mem(node);
+        row.swap_bytes = sum_node_swap(node);
+        row.drive_bytes_per_sec = sum_node_drive(node);
+        row.gpu_pct = sum_node_gpu_pct(node).clamp(0.0, 100.0);
+        row.gpu_mem_bytes = sum_node_gpu_mem(node);
+    }
     out.push(row);
 
     if !is_collapsed && has_kids {
@@ -994,6 +1026,16 @@ fn sum_node_drive(n: &ProcessNode) -> f64 {
     n.entry.drive_bytes_per_sec + n.children.iter().map(sum_node_drive).sum::<f64>()
 }
 
+fn sum_node_gpu_pct(n: &ProcessNode) -> f64 {
+    n.entry.gpu_pct + n.children.iter().map(sum_node_gpu_pct).sum::<f64>()
+}
+
+fn sum_node_gpu_mem(n: &ProcessNode) -> u64 {
+    n.entry
+        .gpu_mem_bytes
+        .saturating_add(n.children.iter().map(sum_node_gpu_mem).sum())
+}
+
 fn sort_app_groups(items: &mut [&AppGroup], col: SortColumn, desc: bool) {
     items.sort_by(|a, b| {
         let ord = match col {
@@ -1003,8 +1045,16 @@ fn sort_app_groups(items: &mut [&AppGroup], col: SortColumn, desc: bool) {
             SortColumn::Memory => a.memory_bytes.cmp(&b.memory_bytes),
             SortColumn::Swap => a.swap_bytes.cmp(&b.swap_bytes),
             SortColumn::Drive => a.drive_bytes_per_sec.total_cmp(&b.drive_bytes_per_sec),
-            SortColumn::Gpu => a.gpu_pct.total_cmp(&b.gpu_pct),
-            SortColumn::GpuMem => a.gpu_mem_bytes.cmp(&b.gpu_mem_bytes),
+            SortColumn::Gpu => a
+                .gpu_pct
+                .total_cmp(&b.gpu_pct)
+                .then_with(|| a.gpu_mem_bytes.cmp(&b.gpu_mem_bytes))
+                .then_with(|| a.cpu_pct.total_cmp(&b.cpu_pct)),
+            SortColumn::GpuMem => a
+                .gpu_mem_bytes
+                .cmp(&b.gpu_mem_bytes)
+                .then_with(|| a.gpu_pct.total_cmp(&b.gpu_pct))
+                .then_with(|| a.memory_bytes.cmp(&b.memory_bytes)),
         };
         if desc { ord.reverse() } else { ord }
     });
@@ -1019,8 +1069,16 @@ fn sort_proc_entries(items: &mut [&ProcessEntry], col: SortColumn, desc: bool) {
             SortColumn::Memory => a.memory_bytes.cmp(&b.memory_bytes),
             SortColumn::Swap => a.swap_bytes.cmp(&b.swap_bytes),
             SortColumn::Drive => a.drive_bytes_per_sec.total_cmp(&b.drive_bytes_per_sec),
-            SortColumn::Gpu => a.gpu_pct.total_cmp(&b.gpu_pct),
-            SortColumn::GpuMem => a.gpu_mem_bytes.cmp(&b.gpu_mem_bytes),
+            SortColumn::Gpu => a
+                .gpu_pct
+                .total_cmp(&b.gpu_pct)
+                .then_with(|| a.gpu_mem_bytes.cmp(&b.gpu_mem_bytes))
+                .then_with(|| a.cpu_pct.total_cmp(&b.cpu_pct)),
+            SortColumn::GpuMem => a
+                .gpu_mem_bytes
+                .cmp(&b.gpu_mem_bytes)
+                .then_with(|| a.gpu_pct.total_cmp(&b.gpu_pct))
+                .then_with(|| a.memory_bytes.cmp(&b.memory_bytes)),
         };
         if desc { ord.reverse() } else { ord }
     });
@@ -1035,15 +1093,18 @@ fn sort_proc_nodes(items: &mut [&ProcessNode], col: SortColumn, desc: bool) {
                 .to_ascii_lowercase()
                 .cmp(&b.entry.name.to_ascii_lowercase()),
             SortColumn::Pid => a.entry.pid.cmp(&b.entry.pid),
-            SortColumn::Cpu => a.entry.cpu_pct.total_cmp(&b.entry.cpu_pct),
-            SortColumn::Memory => a.entry.memory_bytes.cmp(&b.entry.memory_bytes),
-            SortColumn::Swap => a.entry.swap_bytes.cmp(&b.entry.swap_bytes),
-            SortColumn::Drive => a
-                .entry
-                .drive_bytes_per_sec
-                .total_cmp(&b.entry.drive_bytes_per_sec),
-            SortColumn::Gpu => a.entry.gpu_pct.total_cmp(&b.entry.gpu_pct),
-            SortColumn::GpuMem => a.entry.gpu_mem_bytes.cmp(&b.entry.gpu_mem_bytes),
+            SortColumn::Cpu => sum_node_cpu(a).total_cmp(&sum_node_cpu(b)),
+            SortColumn::Memory => sum_node_mem(a).cmp(&sum_node_mem(b)),
+            SortColumn::Swap => sum_node_swap(a).cmp(&sum_node_swap(b)),
+            SortColumn::Drive => sum_node_drive(a).total_cmp(&sum_node_drive(b)),
+            SortColumn::Gpu => sum_node_gpu_pct(a)
+                .total_cmp(&sum_node_gpu_pct(b))
+                .then_with(|| sum_node_gpu_mem(a).cmp(&sum_node_gpu_mem(b)))
+                .then_with(|| sum_node_cpu(a).total_cmp(&sum_node_cpu(b))),
+            SortColumn::GpuMem => sum_node_gpu_mem(a)
+                .cmp(&sum_node_gpu_mem(b))
+                .then_with(|| sum_node_gpu_pct(a).total_cmp(&sum_node_gpu_pct(b)))
+                .then_with(|| sum_node_mem(a).cmp(&sum_node_mem(b))),
         };
         if desc { ord.reverse() } else { ord }
     });

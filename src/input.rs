@@ -516,6 +516,12 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent) {
                     }
                 }
             } else if app.tab == ActiveTab::Apps {
+                for &(r, sort_col) in &app.hit_map.apps_headers {
+                    if rect_contains(r, col, row) {
+                        app.set_sort_column(sort_col);
+                        return;
+                    }
+                }
                 for &(r, idx) in &app.hit_map.apps_rows {
                     if rect_contains(r, col, row) {
                         if app.apps.selected_idx == idx {
@@ -606,7 +612,7 @@ mod tests {
             swap_bytes: 0,
             drive_bytes_per_sec: 0.0,
             gpu_pct: 0.0,
-            gpu_mem_bytes: 0,
+            gpu_mem_bytes: 50_000_000,
             cgroup: String::new(),
         };
         let p2 = ProcessEntry {
@@ -622,8 +628,8 @@ mod tests {
             memory_bytes: 300_000_000,
             swap_bytes: 0,
             drive_bytes_per_sec: 0.0,
-            gpu_pct: 0.0,
-            gpu_mem_bytes: 0,
+            gpu_pct: 12.0,
+            gpu_mem_bytes: 150_000_000,
             cgroup: String::new(),
         };
         app.apply_snapshot(TelemetrySnapshot {
@@ -678,13 +684,13 @@ mod tests {
                     memory_bytes: 800_000_000,
                     swap_bytes: 0,
                     drive_bytes_per_sec: 0.0,
-                    gpu_pct: 0.0,
-                    gpu_mem_bytes: 0,
+                    gpu_pct: 12.0,
+                    gpu_mem_bytes: 200_000_000,
                 }],
                 process_tree: vec![],
                 flat_processes: vec![p1, p2],
             },
-            has_gpu: false,
+            has_gpu: true,
         });
         app
     }
@@ -779,5 +785,42 @@ mod tests {
         handle_key(&mut app, key(KeyCode::Char(']')));
         handle_key(&mut app, key(KeyCode::Char('0')));
         assert_eq!(app.perf.left_sidebar_width, orig_l);
+
+        // GPU sort column cycling and clickable header sorting
+        handle_key(&mut app, key(KeyCode::Char('2')));
+        assert_eq!(app.apps.sort_col, crate::app::SortColumn::Cpu);
+        for _ in 0..4 {
+            handle_key(&mut app, key(KeyCode::Char('o')));
+        }
+        assert_eq!(app.apps.sort_col, crate::app::SortColumn::Gpu);
+        handle_key(&mut app, key(KeyCode::Char('o')));
+        assert_eq!(app.apps.sort_col, crate::app::SortColumn::GpuMem);
+        handle_key(&mut app, key(KeyCode::Char('<')));
+        assert_eq!(app.apps.sort_col, crate::app::SortColumn::Gpu);
+
+        app.hit_map
+            .apps_headers
+            .push((Rect::new(50, 3, 10, 2), crate::app::SortColumn::GpuMem));
+        handle_mouse(
+            &mut app,
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 52,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            },
+        );
+        assert_eq!(app.apps.sort_col, crate::app::SortColumn::GpuMem);
+        assert!(app.apps.sort_desc);
+        handle_mouse(
+            &mut app,
+            MouseEvent {
+                kind: MouseEventKind::Down(MouseButton::Left),
+                column: 52,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            },
+        );
+        assert!(!app.apps.sort_desc);
     }
 }
