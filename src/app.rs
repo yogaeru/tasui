@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use ratatui::layout::Rect;
 
-use crate::config::Config;
+use crate::config::{Config, RIGHT_SIDEBAR_MAX_WIDTH, RIGHT_SIDEBAR_MIN_WIDTH};
 use crate::metrics::process::{
     AppGroup, ProcessDetails, ProcessEntry, ProcessNode, load_process_details, send_signal,
 };
@@ -133,8 +133,8 @@ impl Default for PerformanceState {
             selected_device: 0,
             sidebar_scroll: 0,
             sidebar_visible: true,
-            right_sidebar_width: 40,
             left_sidebar_width: 32,
+            right_sidebar_width: 34,
             dragging: DragTarget::None,
             cpu_per_core: false,
             focus: PerformanceFocus::Sidebar,
@@ -391,7 +391,8 @@ impl App {
     }
 
     pub fn resize_right_sidebar(&mut self, delta: i16) {
-        let next = (self.perf.right_sidebar_width as i16 + delta).clamp(26, 60) as u16;
+        let next = (self.perf.right_sidebar_width as i16 + delta)
+            .clamp(RIGHT_SIDEBAR_MIN_WIDTH as i16, RIGHT_SIDEBAR_MAX_WIDTH as i16) as u16;
         if next != self.perf.right_sidebar_width {
             self.perf.right_sidebar_width = next;
             self.set_toast(format!("Right sidebar: {next} cols"), false);

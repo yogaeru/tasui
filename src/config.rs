@@ -4,6 +4,9 @@ use std::path::{Path, PathBuf};
 
 use ratatui::widgets::{Block, BorderType, Borders};
 
+pub const RIGHT_SIDEBAR_MIN_WIDTH: u16 = 26;
+pub const RIGHT_SIDEBAR_MAX_WIDTH: u16 = 36;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BorderKind {
     #[default]
@@ -66,8 +69,8 @@ impl Default for Config {
             border_style: BorderKind::Rounded,
             icons: true,
             transparent_background: false,
-            right_sidebar_width: 40,
             left_sidebar_width: 32,
+            right_sidebar_width: 34,
             interval_ms: 1000,
             default_tab: "performance".to_string(),
             show_sidebar: true,
@@ -150,7 +153,8 @@ impl Config {
                     cfg.left_sidebar_width = parse_u16(val, idx + 1)?.clamp(22, 56);
                 }
                 "right_sidebar_width" => {
-                    cfg.right_sidebar_width = parse_u16(val, idx + 1)?.clamp(26, 60);
+                    cfg.right_sidebar_width = parse_u16(val, idx + 1)?
+                        .clamp(RIGHT_SIDEBAR_MIN_WIDTH, RIGHT_SIDEBAR_MAX_WIDTH);
                 }
                 "interval_ms" => cfg.interval_ms = parse_u64(val, idx + 1)?.clamp(250, 10_000),
                 "default_tab" => cfg.default_tab = parse_string(val, idx + 1)?,
@@ -237,8 +241,8 @@ show_grid = true
 
 [layout]
 # Performance tab initial sidebar widths (can also be resized live with [ / ], { / }, or mouse drag)
-right_sidebar_width = 40
 left_sidebar_width = 32
+right_sidebar_width = 34
 show_sidebar = true
 
 [behavior]
@@ -279,10 +283,13 @@ mod tests {
         assert!(cfg.transparent_background);
         assert!(!cfg.show_grid);
         assert_eq!(cfg.left_sidebar_width, 56);
-        assert_eq!(cfg.right_sidebar_width, 26);
+        assert_eq!(cfg.right_sidebar_width, RIGHT_SIDEBAR_MIN_WIDTH);
         assert!(!cfg.show_sidebar);
         assert_eq!(cfg.interval_ms, 500);
         assert_eq!(cfg.default_tab, "apps");
+
+        let oversized = Config::parse_toml("right_sidebar_width = 90").expect("valid config");
+        assert_eq!(oversized.right_sidebar_width, RIGHT_SIDEBAR_MAX_WIDTH);
     }
 
     #[test]

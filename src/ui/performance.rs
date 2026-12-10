@@ -5,6 +5,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Gauge, Paragraph};
 
 use crate::app::{App, PerformanceFocus};
+use crate::config::{RIGHT_SIDEBAR_MAX_WIDTH, RIGHT_SIDEBAR_MIN_WIDTH};
 use crate::metrics::DeviceKind;
 use crate::metrics::battery::BatterySnapshot;
 use crate::metrics::cpu::CpuSnapshot;
@@ -565,8 +566,15 @@ fn split_detail_header_body(
     );
 
     if chunks[1].width >= 64 {
-        let max_right = chunks[1].width.saturating_sub(32).max(26);
-        let right_w = app.perf.right_sidebar_width.min(max_right).max(26);
+        let max_right = chunks[1]
+            .width
+            .saturating_sub(32)
+            .min((chunks[1].width * 45) / 100)
+            .clamp(RIGHT_SIDEBAR_MIN_WIDTH, RIGHT_SIDEBAR_MAX_WIDTH);
+        let right_w = app
+            .perf
+            .right_sidebar_width
+            .clamp(RIGHT_SIDEBAR_MIN_WIDTH, max_right);
         let body = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([Constraint::Min(32), Constraint::Length(right_w)])
@@ -1666,14 +1674,16 @@ fn render_stats_panel(
     }
 
     let stacked_needed = hero_lines.len() + 1 + spec_lines.len();
-    if padded.width >= 52 && (padded.height as usize) < stacked_needed {
+    if area.height <= 14 && padded.width >= 52 && (padded.height as usize) < stacked_needed {
         // Wide & short bottom panel: render Hero Metrics on Left and Hardware Specs on Right!
+        let avail = (padded.width as usize).saturating_sub(3);
+        let left_w = ((avail * 48 / 100).max(16)) as u16;
         let cols = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
-                Constraint::Percentage(48),
+                Constraint::Length(left_w),
                 Constraint::Length(3),
-                Constraint::Percentage(52),
+                Constraint::Min(16),
             ])
             .split(padded);
 

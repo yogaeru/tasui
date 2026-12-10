@@ -2,6 +2,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use ratatui::layout::Rect;
 
 use crate::app::{ActiveTab, App, DragTarget, ModalState, PerformanceFocus, SIGNAL_CHOICES, VimPending};
+use crate::config::{RIGHT_SIDEBAR_MAX_WIDTH, RIGHT_SIDEBAR_MIN_WIDTH};
 
 pub fn handle_key(app: &mut App, key: KeyEvent) {
     // Global quit shortcut
@@ -544,7 +545,9 @@ pub fn handle_mouse(app: &mut App, mouse: MouseEvent) {
                     }
                     DragTarget::RightSidebar => {
                         let body_right = body.x.saturating_add(body.width);
-                        let next = body_right.saturating_sub(mouse.column).clamp(26, 60);
+                        let next = body_right
+                            .saturating_sub(mouse.column)
+                            .clamp(RIGHT_SIDEBAR_MIN_WIDTH, RIGHT_SIDEBAR_MAX_WIDTH);
                         app.perf.right_sidebar_width = next;
                     }
                     DragTarget::None => {}
@@ -781,6 +784,13 @@ mod tests {
         assert_eq!(app.perf.left_sidebar_width, orig_l);
         handle_key(&mut app, key(KeyCode::Char('}')));
         assert_eq!(app.perf.right_sidebar_width, orig_r + 2);
+        for _ in 0..20 {
+            handle_key(&mut app, key(KeyCode::Char('}')));
+        }
+        assert_eq!(app.perf.right_sidebar_width, RIGHT_SIDEBAR_MAX_WIDTH);
+        handle_key(&mut app, key(KeyCode::Char('0')));
+        assert_eq!(app.perf.right_sidebar_width, orig_r);
+        handle_key(&mut app, key(KeyCode::Char('}')));
         handle_key(&mut app, key(KeyCode::Char('{')));
         assert_eq!(app.perf.right_sidebar_width, orig_r);
         handle_key(&mut app, key(KeyCode::Char(']')));
