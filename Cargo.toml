@@ -1,0 +1,22 @@
+[package]
+name = "monitoringtui"
+version = "0.1.0"
+edition = "2024"
+description = "Lightweight Linux system monitor TUI inspired by Task Manager & Mission Center"
+
+[features]
+default = ["nvidia"]
+nvidia = ["dep:nvml-wrapper"]
+
+[dependencies]
+ratatui = "0.29"
+crossterm = "0.28"
+libc = "0.2"
+nvml-wrapper = { version = "0.10", optional = true }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = 3
+

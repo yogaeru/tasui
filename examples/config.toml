@@ -1,0 +1,31 @@
+# monitoringtui Appearance & Behavior Configuration
+# Copy to ~/.config/monitoringtui/config.toml
+# Press 'R' inside the TUI to reload config.toml and theme.toml.
+
+[appearance]
+# Built-in presets: default, catppuccin-mocha, catppuccin-macchiato, nord, dracula,
+#                   tokyo-night, gruvbox, rose-pine, kanagawa, everforest, one-dark
+# Or set a path to a custom theme.toml file: "~/.config/monitoringtui/theme.toml"
+theme = "default"
+
+# Border style: "rounded" | "plain" | "double" | "thick" | "none"
+border_style = "plain"
+
+# JetBrainsMono Nerd Font glyphs (true by default)
+icons = true
+
+# Transparent background (uses terminal background via Color::Reset)
+transparent_background = false
+
+# Background grid inside 1-minute Braille area charts
+show_grid = true
+
+[layout]
+# Initial Performance tab sidebar widths (can also resize live via [ / ], { / }, or mouse drag)
+left_sidebar_width = 36
+right_sidebar_width = 40
+show_sidebar = true
+
+[behavior]
+interval_ms = 1000
+default_tab = "performance"
