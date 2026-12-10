@@ -2,7 +2,15 @@
 
 A lightweight Linux system monitor TUI written in **Rust + Ratatui**, inspired by **Windows Task Manager** and **Linux Mission Center**.
 
-It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NVML without spawning background polling subprocesses, keeping resource overhead minimal while delivering smooth 1-minute Braille area charts, grouped App/Process management, Vim navigation, `btop`-style signal controls, and TOML-based Material You theming.
+It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NVML without spawning background polling subprocesses, keeping resource overhead minimal while delivering smooth 1-minute Braille area charts, grouped App/Process management, Vim navigation, `btop`-style signal controls, and TOML-based theming.
+
+---
+
+## Preview
+
+| Performance | Apps |
+|---|---|
+| ![tasui Performance view](assets/performance.webp) | ![tasui Apps view](assets/apps.webp) |
 
 ---
 
@@ -17,9 +25,9 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
 - **Dynamic Sidebars & Built-in Size Gate**
   - Resize left and right Performance sidebars live with `[` / `]`, `{` / `}`, reset with `0`, or drag the sidebar borders directly with the mouse.
   - Built-in minimum terminal size gate (`90×24`) prevents garbled layouts on tiny windows, while responsive multi-column fallbacks keep charts and hardware specs visible on compact terminals.
-- **Unified TOML Configuration & Material You Themes**
+- **Unified TOML Configuration & Themes**
   - Pure TOML config (`~/.config/tasui/config.toml`) for borders (`rounded`, `plain`, `double`, `thick`, `none`), JetBrainsMono Nerd Font icons (`icons = true` by default), transparent background, gridlines, and default sidebar widths.
-  - Simplified single-source **11-token** Material You theme (`~/.config/tasui/theme.toml`) plus **10 built-in presets** (Kanagawa by default) with an interactive **Live Preview Theme Picker (`c`)** and instant reload (`R`).
+  - TOML-based themes (`~/.config/tasui/theme.toml`) with **10 built-in presets** (Kanagawa by default), an interactive **Live Preview Theme Picker (`c`)**, and instant reload (`R`).
 
 ---
 
@@ -141,39 +149,17 @@ default_tab = "performance"     # "performance" | "apps"
 
 ---
 
-## Material You Theming (`theme.toml`)
+## Theming
 
-Themes use a **single-source TOML file** with **11 semantic tokens** (containers, chart fills, and grid tones are derived automatically). Use `"transparent"` or `"reset"` for `background` to inherit your terminal's background.
-
-Generate a starter theme at `~/.config/tasui/theme.toml`:
+Themes are stored in `~/.config/tasui/theme.toml`. Generate a starter file with:
 
 ```bash
 tasui --init-theme
 ```
 
-```toml
-background = "#1F1F28"
-surface = "#16161D"
-surface_high = "#2A2A37"
-text = "#DCD7BA"
-muted = "#9E9B93"
-border = "#54546D"
-primary = "#7E9CD8"
-secondary = "#98BB6C"
-tertiary = "#957FB8"
-warning = "#E6C384"
-error = "#E46876"
-```
+The theme file uses 11 semantic color tokens; see [examples/theme.toml](examples/theme.toml) for the Kanagawa defaults. You can also select one of the built-in presets with the Theme Picker (`c`) or `tasui --theme <name>`. Run `tasui --list-themes` to see available presets. After editing the theme file, press `R` in the app to reload it.
 
-### Built-in Theme Presets
-
-Switch anytime by pressing `c` inside the app, passing `--theme <name>`, or setting `theme = "<name>"` in `config.toml`:
-
-`kanagawa` (default), `catppuccin-mocha`, `catppuccin-macchiato`, `nord`, `dracula`, `tokyo-night`, `gruvbox`, `rose-pine`, `everforest`, `one-dark`
-
-### `matugen` Integration
-
-A ready-to-use TOML template for `matugen` is included at [examples/matugen-theme.toml](examples/matugen-theme.toml). Point `matugen` to output `~/.config/tasui/theme.toml`, then press `R` inside `tasui` to reload.
+For generated palettes, [examples/matugen-theme.toml](examples/matugen-theme.toml) provides a Matugen-compatible template.
 
 ---
 
@@ -183,7 +169,7 @@ A ready-to-use TOML template for `matugen` is included at [examples/matugen-them
 src/
 ├── main.rs            # CLI parsing, terminal setup, event/render loop
 ├── config.rs          # TOML appearance & layout config loader
-├── theme.rs           # 11-token Material You TOML parser & 11 built-in presets
+├── theme.rs           # TOML theme parser & built-in presets
 ├── app.rs             # Application state, tree folding/sorting, modal state
 ├── input.rs           # Vim motions, btop kill flows, theme picker, mouse drag/click
 ├── metrics/
@@ -205,3 +191,9 @@ src/
         ├── area_chart.rs # Custom Unicode Braille area chart with grid & dual-series
         └── mem_bar.rs    # Segmented Memory Composition bar
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
