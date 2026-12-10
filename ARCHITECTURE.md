@@ -71,7 +71,7 @@ flowchart LR
 | `src/ui/icons.rs` | JetBrainsMono Nerd Font glyphs with plain ASCII/Unicode fallback |
 | `src/ui/format.rs` | Human-readable byte, bit/s, byte/s, uptime, percentage, and truncation helpers |
 | `src/ui/performance.rs` | `Devices` sidebar, detail views, responsive 2-column stats/specs layout |
-| `src/ui/apps.rs` | Collapsible `Apps` & `Processes` table with header totals and sort indicators |
+| `src/ui/apps.rs` | Collapsible `Apps` & `Processes` table with header totals, sort indicators, and clickable column headers |
 | `src/ui/modals.rs` | `ConfirmKill`, `SignalPicker`, scrollable `ProcessDetails` & `Help`, `ThemePicker` |
 | `src/ui/widgets/area_chart.rs` | Custom 2×4 Unicode Braille area chart (`BrailleAreaChart`) with grid & dual-series |
 | `src/ui/widgets/mem_bar.rs` | Segmented horizontal `MemoryCompositionBar` |
@@ -101,12 +101,12 @@ flowchart LR
   - Classifies non-loopback interfaces as `Wireless`, `Wired`, `Bridge`, or `Other` (VPN/tunnels).
   - Computes Rx/Tx byte rates from `/proc/net/dev` and resolves IPv4/IPv6 addresses directly via `libc::getifaddrs` + `libc::getnameinfo`.
 - **GPU (`src/metrics/gpu.rs`)**:
-  - Attempts `nvml_wrapper::Nvml::init()` (dynamically loading `libnvidia-ml.so.1` when the `nvidia` feature is enabled) for GPU utilization, VRAM, temperature, power draw, clocks, and per-PID graphics/compute/SM utilization.
-  - Falls back to `/sys/class/drm/card*/device` (`gpu_busy_percent`, `mem_info_vram_*`, `hwmon`) for AMD/Intel GPUs (skipping NVIDIA DRM nodes if NVML already handles them).
+  - Attempts `nvml_wrapper::Nvml::init()` (dynamically loading `libnvidia-ml.so.1` when the `nvidia` feature is enabled) for device-level GPU utilization, VRAM, temperature, power draw, clocks, and per-PID graphics/compute VRAM + sliding-window SM/Enc/Dec/Mem utilization (`process_utilization_stats` with lookback window & sentinel filtering).
+  - Falls back to `/sys/class/drm/card*/device` (`gpu_busy_percent`, `mem_info_vram_*`, `hwmon`) for AMD/Intel GPUs (skipping NVIDIA DRM nodes if NVML already handles them), plus `/proc/<pid>/fdinfo/*` DRM engine-time deltas and VRAM when DRM GPUs are active.
 - **Apps & Processes (`src/metrics/process.rs`)**:
-  - Indexes `.desktop` files once at startup (`/usr/share/applications`, `/usr/local/share/applications`, `~/.local/share/applications`, and Flatpak exports).
+  - Indexes `.desktop` files once at startup (`/usr/share/applications`, `/usr/local/share/applications`, `~/.local/share/applications`, and Flatpak exports), including reverse-DNS stem tails and launcher suffix fallbacks.
   - Parses `/proc/<pid>/stat` safely via `find('(')` and `rfind(')')` to tolerate spaces and parentheses in `comm`, alongside `status`, `cmdline`, `cgroup`, and optional `io` (gracefully handling `EACCES`).
-  - Groups desktop-matched / app-scope processes and all their PPID descendants into `AppGroup` entries (aggregating CPU%, Memory, Swap, Drive I/O, GPU%, and VRAM), while placing remaining processes into a parent-child `ProcessNode` tree.
+  - Groups desktop-matched / app-scope processes and all their PPID descendants into `AppGroup` entries (aggregating CPU%, Memory, Swap, Drive I/O, GPU%, and GPU Memory), while placing remaining processes into a parent-child `ProcessNode` tree sorted by full subtree totals.
   - `send_signal` wraps `libc::kill`, protecting PID `<= 1` and `std::process::id()`, and reporting succeeded / `EPERM` / `ESRCH` counts.
 
 ---

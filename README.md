@@ -10,7 +10,7 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
 
 - **Mission Center & Task Manager Layout**
   - **Performance Tab (`1`)**: Scrollable `Devices` sidebar with live mini-graphs, high-resolution Unicode Braille 1-minute area charts, and hardware metrics/specs for **CPU** (plus Per-Core Grid mode), **Memory** (with segmented composition bar & Swap gauge), **GPU** (NVIDIA NVML + AMD/Intel DRM sysfs), **Drives** (NVMe/SSD/HDD active %, Read/Write rates, temperature, mounts), and **Network** (Wired/Wireless/Bridge/Other throughput, IPv4/IPv6, MAC, link speed).
-  - **Apps Tab (`2`)**: Groups desktop applications (via `.desktop` entries and systemd/flatpak cgroup scopes, aggregating all descendant processes) separately from background `Processes` trees, with live filtering, column sorting, and per-process GPU/VRAM tracking.
+  - **Apps Tab (`2`)**: Groups desktop applications (via `.desktop` entries and systemd/flatpak cgroup scopes, aggregating all descendant processes) separately from background `Processes` trees, with live filtering and keyboard or clickable column sorting (`Name`, `PID`, `CPU`, `Memory`, `Swap`, `Drive`, and when a GPU is present: `GPU` & `GPU Mem`).
 - **Vim-First Navigation & `btop`-Style Process Control**
   - Full Vim motions (`h/j/k/l`, `gg`/`G`, `Ctrl+d`/`Ctrl+u`, `zo`/`zc`/`za`/`zM`/`zR`, `gt`/`gT`, `/` search + `n`/`N`) and mouse support (click, scroll, drag-to-resize sidebars).
   - Quick process termination: `t` (`SIGTERM` with confirmation), `K` / `X` (`SIGKILL` with confirmation), and `s` (`btop`-style Signal Picker for `SIGTERM`, `SIGKILL`, `SIGINT`, `SIGHUP`, `SIGSTOP`, `SIGCONT`), acting on either a single process or an entire App group.
@@ -36,14 +36,15 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
 ```bash
 git clone <your-repo-url>
 cd monitoringtui
-cargo build --release
+cargo install --path .
 ```
 
-The optimized release binary is built at `./target/release/monitoringtui` (~1.5 MB).
-To build without NVIDIA NVML support:
+This builds the optimized release binary and installs `monitoringtui` into your Cargo `bin` directory (`~/.cargo/bin` or `$CARGO_HOME/bin`).
+
+To install without NVIDIA NVML support:
 
 ```bash
-cargo build --release --no-default-features
+cargo install --path . --no-default-features
 ```
 
 ---
@@ -191,7 +192,7 @@ src/
 │   ├── memory.rs      # /proc/meminfo & swap/composition breakdown
 │   ├── disk.rs        # /sys/block, /proc/diskstats, NVMe hwmon temps, mounts
 │   ├── network.rs     # /sys/class/net, /proc/net/dev, libc::getifaddrs IPs
-│   ├── gpu.rs         # Optional NVIDIA NVML + AMD/Intel DRM sysfs
+│   ├── gpu.rs         # Optional NVIDIA NVML & AMD/Intel DRM sysfs + per-PID GPU/VRAM
 │   └── process.rs     # .desktop/cgroup App grouping, process tree, safe libc::kill
 └── ui/
     ├── mod.rs         # Root layout, top/footer bars, built-in minimum size gate
