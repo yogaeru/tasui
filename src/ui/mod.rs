@@ -306,6 +306,7 @@ mod tests {
     use ratatui::backend::TestBackend;
 
     use crate::config::{BorderKind, Config};
+    use crate::metrics::battery::BatterySnapshot;
     use crate::metrics::cpu::{CpuSnapshot, CpuStaticInfo};
     use crate::metrics::disk::{DiskKind, DiskSnapshot};
     use crate::metrics::gpu::GpuSnapshot;
@@ -452,6 +453,39 @@ mod tests {
                 rx_history: net_rx,
                 tx_history: net_tx,
             }],
+            batteries: vec![BatterySnapshot {
+                sys_name: "BAT1".into(),
+                display_name: "Battery".into(),
+                manufacturer: "BYD".into(),
+                model: "L23B4PK4".into(),
+                header_model: "BYD L23B4PK4".into(),
+                serial: Some("1367".into()),
+                supply_type: "Battery".into(),
+                powering_system: true,
+                technology: "Lithium Polymer".into(),
+                status: "Not charging".into(),
+                percentage: 77.0,
+                health_pct: Some(97.1),
+                energy_wh: Some(45.1),
+                energy_full_wh: Some(58.3),
+                energy_full_design_wh: Some(60.0),
+                voltage_v: Some(16.1),
+                voltage_min_design_v: Some(15.4),
+                power_watts: 0.0,
+                cycle_count: Some(145),
+                charge_threshold: Some("Firmware".into()),
+                time_remaining_secs: None,
+                power_history: {
+                    let mut rb = RingBuffer::new(60);
+                    rb.push(0.0);
+                    rb
+                },
+                charge_history: {
+                    let mut rb = RingBuffer::new(60);
+                    rb.push(77.0);
+                    rb
+                },
+            }],
             processes: ProcessSnapshot {
                 total_processes: 413,
                 running_apps_count: 1,
@@ -535,6 +569,18 @@ mod tests {
             assert!(flat.contains("Active time"), "missing Disk chart title at {w}x{h}");
             assert!(flat.contains("Capacity"), "missing Disk Capacity spec at {w}x{h}");
             assert!(flat.contains("Mounts"), "missing Disk Mounts spec at {w}x{h}");
+
+            // Battery view (device index 5): must show chart title AND key battery specs
+            app.perf.selected_device = 5;
+            terminal.draw(|f| render(f, &mut app)).unwrap();
+            let buf = terminal.backend().buffer().clone();
+            let flat: String = buf.content().iter().map(|c| c.symbol()).collect();
+            assert!(flat.contains("Battery Charge"), "missing Battery chart title at {w}x{h}");
+            assert!(flat.contains("BYD L23B4PK4"), "missing Battery model at {w}x{h}");
+            assert!(flat.contains("77%"), "missing Battery percentage at {w}x{h}");
+            assert!(flat.contains("45.1 Wh"), "missing Battery energy at {w}x{h}");
+            assert!(flat.contains("16.1 V"), "missing Battery voltage at {w}x{h}");
+            assert!(flat.contains("Lithium Polymer"), "missing Battery technology at {w}x{h}");
         }
     }
 
@@ -569,9 +615,10 @@ mod tests {
                 app.perf.selected_device = 0;
                 terminal.draw(|f| render(f, &mut app)).unwrap();
                 let sb_buf = terminal.backend().buffer().clone();
+                let sb_w = app.perf.left_sidebar_width;
                 let mut sb_text = String::new();
                 for y in 0..sb_buf.area.height {
-                    for x in 0..36u16.min(sb_buf.area.width) {
+                    for x in 0..sb_w.min(sb_buf.area.width) {
                         sb_text.push_str(sb_buf.cell((x, y)).unwrap().symbol());
                     }
                     sb_text.push('\n');
@@ -619,7 +666,7 @@ mod tests {
     #[test]
     fn uniform_sidebar_cards_and_gapless_per_core_grid() {
         let mut snap = sample_snapshot();
-        // Add extra network interfaces so sidebar scrolls (total 8 devices)
+        // Add extra network interfaces so we have 10 devices total -> all 10 fit in compact sidebar at 140x42
         for idx in 1..=4 {
             snap.networks.push(NetworkSnapshot {
                 iface: format!("eth{idx}"),
@@ -651,12 +698,40 @@ mod tests {
             1000,
             None,
         );
-        app.apply_snapshot(snap);
+        app.apply_snapshot(snap.clone());
         app.perf.cpu_per_core = true;
         terminal.draw(|f| render(f, &mut app)).unwrap();
 
-        // Every rendered sidebar card must have identical height and uniform spacing
+        // Compact 3-row cards fit all 10 devices simultaneously at 140x42
+        assert_eq!(app.hit_map.device_cards.len(), 10);
+        assert!(app.hit_map.device_cards.iter().all(|(r, _)| r.height == 3));
+
+        // Add 6 more network interfaces (16 devices total) -> sidebar scrolls cleanly with uniform 3-row cards
+        for idx in 5..=10 {
+            snap.networks.push(NetworkSnapshot {
+                iface: format!("eth{idx}"),
+                display_name: format!("Wired (eth{idx})"),
+                kind: NetKind::Wired,
+                operstate: "Unavailable".into(),
+                is_up: false,
+                link_speed_mbps: None,
+                mac_address: "00:11:22:33:44:55".into(),
+                ipv4_addrs: vec![],
+                ipv6_addrs: vec![],
+                rx_bytes_per_sec: 0.0,
+                tx_bytes_per_sec: 0.0,
+                total_rx_bytes: 0,
+                total_tx_bytes: 0,
+                rx_history: RingBuffer::new(60),
+                tx_history: RingBuffer::new(60),
+            });
+        }
+        app.apply_snapshot(snap);
+        terminal.draw(|f| render(f, &mut app)).unwrap();
+
+        // Every rendered sidebar card must have identical height (3) and uniform spacing
         let first_h = app.hit_map.device_cards[0].0.height;
+        assert_eq!(first_h, 3);
         assert!(app.hit_map.device_cards.iter().all(|(r, _)| r.height == first_h));
         if app.hit_map.device_cards.len() >= 3 {
             let gap0 = app.hit_map.device_cards[1].0.y
@@ -671,10 +746,11 @@ mod tests {
         assert!(flat.contains("more below"));
 
         // Verify bordered CPU per-core cards sit flush with zero horizontal/vertical gap
+        let sb_w = app.perf.left_sidebar_width;
         let mut cpu0_y = None;
         let mut cpu3_y = None;
         for y in 0..buf.area.height {
-            let row_str: String = (36..buf.area.width)
+            let row_str: String = (sb_w..buf.area.width)
                 .map(|x| buf.cell((x, y)).unwrap().symbol())
                 .collect();
             if row_str.contains("CPU 0") {
@@ -687,7 +763,7 @@ mod tests {
         let y0 = cpu0_y.expect("CPU 0 found");
         let y3 = cpu3_y.expect("CPU 3 found");
         // The row immediately above CPU 3 top border must be CPU 0's bottom border (╰), not a blank gap
-        let above_cpu3: String = (36..56)
+        let above_cpu3: String = (sb_w..sb_w + 20)
             .map(|x| buf.cell((x, y3 - 1)).unwrap().symbol())
             .collect();
         assert!(

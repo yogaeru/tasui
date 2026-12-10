@@ -66,8 +66,8 @@ impl Default for Config {
             border_style: BorderKind::Rounded,
             icons: true,
             transparent_background: false,
-            left_sidebar_width: 36,
             right_sidebar_width: 40,
+            left_sidebar_width: 32,
             interval_ms: 1000,
             default_tab: "performance".to_string(),
             show_sidebar: true,
@@ -237,8 +237,8 @@ show_grid = true
 
 [layout]
 # Performance tab initial sidebar widths (can also be resized live with [ / ], { / }, or mouse drag)
-left_sidebar_width = 36
 right_sidebar_width = 40
+left_sidebar_width = 32
 show_sidebar = true
 
 [behavior]

@@ -6,14 +6,15 @@ use ratatui::widgets::{Block, Borders, Gauge, Paragraph};
 
 use crate::app::{App, PerformanceFocus};
 use crate::metrics::DeviceKind;
+use crate::metrics::battery::BatterySnapshot;
 use crate::metrics::cpu::CpuSnapshot;
 use crate::metrics::disk::DiskSnapshot;
 use crate::metrics::gpu::GpuSnapshot;
 use crate::metrics::memory::MemorySnapshot;
 use crate::metrics::network::{NetKind, NetworkSnapshot};
 use crate::ui::format::{
-    format_bytes, format_bytes_compact, format_pct, format_rate_bits, format_rate_bytes,
-    format_uptime, truncate_ellipsis,
+    format_bytes, format_bytes_compact, format_duration_hm, format_pct, format_rate_bits,
+    format_rate_bytes, format_uptime, truncate_ellipsis,
 };
 use crate::ui::widgets::area_chart::BrailleAreaChart;
 use crate::ui::widgets::mem_bar::MemoryCompositionBar;
@@ -71,6 +72,11 @@ pub fn render(f: &mut Frame, app: &mut App, area: Rect) {
                 render_network_detail(f, app, net, main_area);
             }
         }
+        DeviceKind::Battery(idx) => {
+            if let Some(bat) = snap.batteries.get(idx) {
+                render_battery_detail(f, app, bat, main_area);
+            }
+        }
     }
 }
 
@@ -100,7 +106,7 @@ fn render_sidebar(
     let inner = outer.inner(area);
     f.render_widget(outer, area);
 
-    if inner.height < 4 || inner.width < 12 {
+    if inner.height < 3 || inner.width < 12 {
         return;
     }
 
@@ -109,15 +115,15 @@ fn render_sidebar(
         return;
     }
 
-    let card_h: u16 = if inner.height >= 18 { 6 } else { 5 };
-    let needs_scroll = (dev_count as u16) * card_h > inner.height;
-    let avail_h = if needs_scroll && inner.height > 5 {
+    const CARD_H: u16 = 3;
+    let needs_scroll = (dev_count as u16) * CARD_H > inner.height;
+    let avail_h = if needs_scroll && inner.height > CARD_H {
         inner.height - 1
     } else {
         inner.height
     };
 
-    let visible_cards = ((avail_h / card_h).max(1) as usize).min(dev_count);
+    let visible_cards = ((avail_h / CARD_H).max(1) as usize).min(dev_count);
     app.hit_map.sidebar_viewport_cards = visible_cards;
     app.ensure_sidebar_selection_visible();
 
@@ -129,11 +135,12 @@ fn render_sidebar(
     app.perf.sidebar_scroll = start;
 
     let count_shown = end.saturating_sub(start) as u16;
-    let gap: u16 = if count_shown > 1 && count_shown * card_h + (count_shown - 1) <= avail_h {
-        1
-    } else {
-        0
-    };
+    let gap: u16 =
+        if !needs_scroll && count_shown > 1 && count_shown * CARD_H + (count_shown - 1) <= avail_h {
+            1
+        } else {
+            0
+        };
 
     let mut cur_y = inner.y;
     for dev_idx in start..end {
@@ -143,37 +150,67 @@ fn render_sidebar(
             x: inner.x,
             y: cur_y,
             width: inner.width,
-            height: card_h,
+            height: CARD_H,
         };
-        cur_y = cur_y.saturating_add(card_h + gap);
+        cur_y = cur_y.saturating_add(CARD_H + gap);
         app.hit_map.device_cards.push((card_rect, dev_idx));
 
         let card_bg = if selected { t.surface_high } else { t.surface };
-        let card_border = if selected { t.primary } else { t.grid };
+        f.render_widget(Block::default().style(Style::default().bg(card_bg)), card_rect);
 
-        let card_block = border_style
-            .apply_to_block(Block::default())
-            .border_style(Style::default().fg(card_border))
-            .style(Style::default().bg(card_bg));
-        let card_inner = card_block.inner(card_rect);
-        f.render_widget(card_block, card_rect);
+        let accent_color = match kind {
+            DeviceKind::Cpu => t.cpu,
+            DeviceKind::Memory => t.memory,
+            DeviceKind::Gpu(_) => t.gpu,
+            DeviceKind::Disk(_) => t.disk,
+            DeviceKind::Network(i) => snap
+                .networks
+                .get(i)
+                .filter(|n| !n.is_up && n.operstate == "Unavailable")
+                .map(|_| t.muted)
+                .unwrap_or(t.network_rx),
+            DeviceKind::Battery(_) => t.battery,
+        };
 
-        if card_inner.width < 12 || card_inner.height < 2 {
+        let marker_rect = Rect {
+            x: card_rect.x,
+            y: card_rect.y,
+            width: 1,
+            height: CARD_H,
+        };
+        let marker_char = if selected { "▌" } else { " " };
+        let marker_lines: Vec<Line<'static>> = (0..CARD_H)
+            .map(|_| {
+                Line::from(Span::styled(
+                    marker_char,
+                    Style::default().fg(accent_color).bg(card_bg),
+                ))
+            })
+            .collect();
+        f.render_widget(
+            Paragraph::new(marker_lines).style(Style::default().bg(card_bg)),
+            marker_rect,
+        );
+
+        let mini_w: u16 = if card_rect.width >= 26 { 9 } else { 7 };
+        let content_x = card_rect.x + 1;
+        let content_w = card_rect.width.saturating_sub(1);
+        if content_w < mini_w + 4 {
             continue;
         }
 
-        let mini_w = if card_inner.width >= 26 { 10 } else { 8 };
-        let split = Layout::default()
-            .direction(Direction::Horizontal)
-            .constraints([Constraint::Length(mini_w), Constraint::Min(6)])
-            .split(card_inner);
+        let mini_rect = Rect {
+            x: content_x,
+            y: card_rect.y,
+            width: mini_w,
+            height: CARD_H,
+        };
 
-        let mini_area = split[0];
         let text_area = Rect {
-            x: split[1].x + 1,
-            y: split[1].y,
-            width: split[1].width.saturating_sub(1),
-            height: split[1].height,
+            x: content_x + mini_w + 1,
+            y: card_rect.y,
+            width: content_w.saturating_sub(mini_w + 1),
+            height: CARD_H,
         };
         let tw = text_area.width as usize;
 
@@ -185,25 +222,26 @@ fn render_sidebar(
                         .max_y(100.0)
                         .colors(t.grid, card_bg, t.muted)
                         .compact(true),
-                    mini_area,
+                    mini_rect,
                 );
-                let temp_s = snap
+                let temp_suffix = snap
                     .cpu
                     .temp_celsius
-                    .map(|c| format!("{} {c:.0}°C", icons.temp))
+                    .map(|c| format!(" ({c:.0}°C)"))
                     .unwrap_or_default();
-                render_card_text(
+                render_compact_card_text(
                     f,
                     text_area,
                     card_bg,
                     t.text,
+                    &format!("{} CPU", icons.cpu),
+                    &snap.cpu.static_info.model_name,
                     t.muted,
+                    &format_pct(snap.cpu.utilization_pct),
                     t.cpu,
+                    &temp_suffix,
                     t.warning,
-                    &truncate_ellipsis(&format!("{} CPU", icons.cpu), tw),
-                    &truncate_ellipsis(&snap.cpu.static_info.model_name, tw),
-                    &truncate_ellipsis(&format_pct(snap.cpu.utilization_pct), tw),
-                    &truncate_ellipsis(&temp_s, tw),
+                    tw,
                 );
             }
             DeviceKind::Memory => {
@@ -213,30 +251,31 @@ fn render_sidebar(
                         .max_y(100.0)
                         .colors(t.grid, card_bg, t.muted)
                         .compact(true),
-                    mini_area,
+                    mini_rect,
                 );
                 let sub = format!(
                     "{} / {}",
                     format_bytes_compact(snap.memory.in_use_bytes),
                     format_bytes_compact(snap.memory.total_bytes)
                 );
-                let swap_s = if snap.memory.swap_total_bytes > 0 {
-                    format!("Swap {}", format_pct(snap.memory.swap_pct))
+                let swap_suffix = if snap.memory.swap_total_bytes > 0 {
+                    format!(" (Swap {})", format_pct(snap.memory.swap_pct))
                 } else {
                     String::new()
                 };
-                render_card_text(
+                render_compact_card_text(
                     f,
                     text_area,
                     card_bg,
                     t.text,
+                    &format!("{} Memory", icons.memory),
+                    &sub,
                     t.muted,
+                    &format_pct(snap.memory.usage_pct),
                     t.memory,
+                    &swap_suffix,
                     t.tertiary,
-                    &truncate_ellipsis(&format!("{} Memory", icons.memory), tw),
-                    &truncate_ellipsis(&sub, tw),
-                    &truncate_ellipsis(&format!("{} used", format_pct(snap.memory.usage_pct)), tw),
-                    &truncate_ellipsis(&swap_s, tw),
+                    tw,
                 );
             }
             DeviceKind::Gpu(i) => {
@@ -247,24 +286,25 @@ fn render_sidebar(
                             .max_y(100.0)
                             .colors(t.grid, card_bg, t.muted)
                             .compact(true),
-                        mini_area,
+                        mini_rect,
                     );
-                    let temp_s = gpu
+                    let temp_suffix = gpu
                         .temp_celsius
-                        .map(|c| format!("{} {c:.0}°C", icons.temp))
+                        .map(|c| format!(" ({c:.0}°C)"))
                         .unwrap_or_default();
-                    render_card_text(
+                    render_compact_card_text(
                         f,
                         text_area,
                         card_bg,
                         t.text,
+                        &format!("{} {}", icons.gpu, gpu.display_name),
+                        &gpu.model,
                         t.muted,
+                        &format_pct(gpu.utilization_pct),
                         t.gpu,
+                        &temp_suffix,
                         t.warning,
-                        &truncate_ellipsis(&format!("{} {}", icons.gpu, gpu.display_name), tw),
-                        &truncate_ellipsis(&gpu.model, tw),
-                        &truncate_ellipsis(&format_pct(gpu.utilization_pct), tw),
-                        &truncate_ellipsis(&temp_s, tw),
+                        tw,
                     );
                 }
             }
@@ -276,24 +316,25 @@ fn render_sidebar(
                             .max_y(100.0)
                             .colors(t.grid, card_bg, t.muted)
                             .compact(true),
-                        mini_area,
+                        mini_rect,
                     );
-                    let temp_s = disk
+                    let temp_suffix = disk
                         .temp_celsius
-                        .map(|c| format!("{} {c:.0}°C", icons.temp))
+                        .map(|c| format!(" ({c:.0}°C)"))
                         .unwrap_or_default();
-                    render_card_text(
+                    render_compact_card_text(
                         f,
                         text_area,
                         card_bg,
                         t.text,
+                        &format!("{} {}", icons.disk, disk.display_name),
+                        &disk.model,
                         t.muted,
+                        &format_pct(disk.active_pct),
                         t.disk,
+                        &temp_suffix,
                         t.warning,
-                        &truncate_ellipsis(&format!("{} {}", icons.disk, disk.display_name), tw),
-                        &truncate_ellipsis(&disk.model, tw),
-                        &truncate_ellipsis(&format_pct(disk.active_pct), tw),
-                        &truncate_ellipsis(&temp_s, tw),
+                        tw,
                     );
                 }
             }
@@ -306,46 +347,93 @@ fn render_sidebar(
                         .max_val()
                         .max(net.tx_history.max_val())
                         .max(1024.0);
+                    let unavailable = !net.is_up && net.operstate == "Unavailable";
+                    let rx_col = if unavailable { t.muted } else { t.network_rx };
+                    let tx_col = if unavailable { t.muted } else { t.network_tx };
+                    let fill_col = if unavailable { card_bg } else { t.network_fill };
                     f.render_widget(
-                        BrailleAreaChart::new(&rx, t.network_rx, t.network_fill)
-                            .secondary(&tx, t.network_tx)
+                        BrailleAreaChart::new(&rx, rx_col, fill_col)
+                            .secondary(&tx, tx_col)
                             .max_y(peak)
                             .colors(t.grid, card_bg, t.muted)
                             .compact(true),
-                        mini_area,
+                        mini_rect,
                     );
                     let icon = match net.kind {
                         NetKind::Wireless => icons.net_wifi,
                         NetKind::Wired => icons.net_wired,
                         _ => icons.net_other,
                     };
-                    let (m1, m2) = if !net.is_up && net.operstate == "Unavailable" {
-                        (String::new(), String::new())
+                    let title_fg = if unavailable { t.muted } else { t.text };
+                    if unavailable {
+                        render_compact_card_text(
+                            f,
+                            text_area,
+                            card_bg,
+                            title_fg,
+                            &format!("{icon} {}", net.display_name),
+                            "Unavailable",
+                            t.muted,
+                            "",
+                            t.muted,
+                            "",
+                            t.muted,
+                            tw,
+                        );
                     } else {
-                        (
-                            format!("↓ {}", format_rate_bits(net.rx_bytes_per_sec)),
-                            format!("↑ {}", format_rate_bits(net.tx_bytes_per_sec)),
-                        )
+                        render_compact_card_text(
+                            f,
+                            text_area,
+                            card_bg,
+                            title_fg,
+                            &format!("{icon} {}", net.display_name),
+                            &format!("↑ {}", format_rate_bits(net.tx_bytes_per_sec)),
+                            t.network_tx,
+                            &format!("↓ {}", format_rate_bits(net.rx_bytes_per_sec)),
+                            t.network_rx,
+                            "",
+                            t.muted,
+                            tw,
+                        );
+                    }
+                }
+            }
+            DeviceKind::Battery(i) => {
+                if let Some(bat) = snap.batteries.get(i) {
+                    let hist = bat.charge_history.as_vec();
+                    f.render_widget(
+                        BrailleAreaChart::new(&hist, t.battery, t.battery_fill)
+                            .max_y(100.0)
+                            .colors(t.grid, card_bg, t.muted)
+                            .compact(true),
+                        mini_rect,
+                    );
+                    let bat_icon = icons.battery_for_pct(bat.percentage);
+                    let status_suffix = if bat.status.eq_ignore_ascii_case("Charging") {
+                        " (Charging)"
+                    } else {
+                        ""
                     };
-                    render_card_text(
+                    render_compact_card_text(
                         f,
                         text_area,
                         card_bg,
                         t.text,
+                        &format!("{bat_icon} {}", bat.display_name),
+                        &bat.model,
                         t.muted,
-                        t.network_rx,
-                        t.network_tx,
-                        &truncate_ellipsis(&format!("{icon} {}", net.display_name), tw),
-                        &truncate_ellipsis(&net.operstate, tw),
-                        &truncate_ellipsis(&m1, tw),
-                        &truncate_ellipsis(&m2, tw),
+                        &format!("{:.0}%", bat.percentage),
+                        t.battery,
+                        status_suffix,
+                        t.muted,
+                        tw,
                     );
                 }
             }
         }
     }
 
-    if needs_scroll && inner.height > 5 {
+    if needs_scroll && inner.height > CARD_H {
         let above = start;
         let below = dev_count.saturating_sub(end);
         let hint = match (above > 0, below > 0) {
@@ -375,74 +463,48 @@ fn render_sidebar(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_card_text(
+fn render_compact_card_text(
     f: &mut Frame,
     area: Rect,
     bg: Color,
     title_fg: Color,
-    sub_fg: Color,
-    accent1_fg: Color,
-    accent2_fg: Color,
     title: &str,
-    subtitle: &str,
-    metric1: &str,
-    metric2: &str,
+    line2: &str,
+    line2_fg: Color,
+    metric: &str,
+    metric_fg: Color,
+    suffix: &str,
+    suffix_fg: Color,
+    width: usize,
 ) {
-    let mut lines = vec![Line::from(Span::styled(
-        title.to_string(),
-        Style::default().fg(title_fg).add_modifier(Modifier::BOLD),
-    ))];
+    let mut lines = vec![
+        Line::from(Span::styled(
+            truncate_ellipsis(title, width),
+            Style::default().fg(title_fg).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled(
+            truncate_ellipsis(line2, width),
+            Style::default().fg(line2_fg),
+        )),
+    ];
 
-    if area.height >= 4 {
-        lines.push(Line::from(Span::styled(
-            subtitle.to_string(),
-            Style::default().fg(sub_fg),
-        )));
-        if !metric1.is_empty() {
-            lines.push(Line::from(Span::styled(
-                metric1.to_string(),
-                Style::default().fg(accent1_fg).add_modifier(Modifier::BOLD),
-            )));
-        }
-        if !metric2.is_empty() {
-            lines.push(Line::from(Span::styled(
-                metric2.to_string(),
-                Style::default().fg(accent2_fg).add_modifier(Modifier::BOLD),
-            )));
-        }
-    } else if area.height == 3 {
-        if metric1.is_empty() {
-            lines.push(Line::from(Span::styled(
-                subtitle.to_string(),
-                Style::default().fg(sub_fg),
-            )));
-        } else {
-            lines.push(Line::from(Span::styled(
-                metric1.to_string(),
-                Style::default().fg(accent1_fg).add_modifier(Modifier::BOLD),
-            )));
-            if !metric2.is_empty() {
-                lines.push(Line::from(Span::styled(
-                    metric2.to_string(),
-                    Style::default().fg(accent2_fg).add_modifier(Modifier::BOLD),
-                )));
-            } else {
-                lines.push(Line::from(Span::styled(
-                    subtitle.to_string(),
-                    Style::default().fg(sub_fg),
-                )));
-            }
-        }
-    } else if !metric1.is_empty() {
-        lines.push(Line::from(Span::styled(
-            metric1.to_string(),
-            Style::default().fg(accent1_fg).add_modifier(Modifier::BOLD),
-        )));
+    if metric.is_empty() && suffix.is_empty() {
+        lines.push(Line::from(""));
     } else {
-        lines.push(Line::from(Span::styled(
-            subtitle.to_string(),
-            Style::default().fg(sub_fg),
-        )));
+        let m = truncate_ellipsis(metric, width);
+        let m_len = m.chars().count();
+        let rem = width.saturating_sub(m_len);
+        let mut spans = vec![Span::styled(
+            m,
+            Style::default().fg(metric_fg).add_modifier(Modifier::BOLD),
+        )];
+        if !suffix.is_empty() && rem >= 3 {
+            spans.push(Span::styled(
+                truncate_ellipsis(suffix, rem),
+                Style::default().fg(suffix_fg),
+            ));
+        }
+        lines.push(Line::from(spans));
     }
 
     f.render_widget(Paragraph::new(lines).style(Style::default().bg(bg)), area);
@@ -1340,11 +1402,237 @@ fn render_network_detail(f: &mut Frame, app: &mut App, net: &NetworkSnapshot, ar
     render_stats_panel(f, app, hero, spec_lines, stats_area);
 }
 
+fn render_battery_detail(f: &mut Frame, app: &mut App, bat: &BatterySnapshot, area: Rect) {
+    let icon = app.icons().battery_for_pct(bat.percentage);
+    let (charts_area, stats_area) = split_detail_header_body(
+        f,
+        app,
+        icon,
+        &bat.display_name,
+        &bat.header_model,
+        app.theme.battery,
+        area,
+    );
+
+    let t = &app.theme;
+    let block = app
+        .config
+        .border_style
+        .apply_to_block(Block::default())
+        .border_style(Style::default().fg(t.border))
+        .style(Style::default().bg(t.surface));
+    let inner = block.inner(charts_area);
+    f.render_widget(block, charts_area);
+
+    let power_title = if bat.status.eq_ignore_ascii_case("Discharging") {
+        "Power Output over 1 minute"
+    } else {
+        "Power Input over 1 minute"
+    };
+    let power_hist = bat.power_history.as_vec();
+    let peak_w = bat.power_history.max_val();
+    let power_max_lbl = format!("{peak_w:.2} W");
+    let charge_hist = bat.charge_history.as_vec();
+
+    if inner.height >= 10 {
+        let split = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Percentage(50),
+                Constraint::Length(1),
+                Constraint::Percentage(50),
+            ])
+            .split(inner);
+
+        f.render_widget(
+            BrailleAreaChart::new(&power_hist, t.battery, t.battery_fill)
+                .title(power_title)
+                .max_label(&power_max_lbl)
+                .max_y(peak_w.max(1.0))
+                .show_grid(app.config.show_grid)
+                .colors(t.grid, t.surface, t.muted),
+            split[0],
+        );
+
+        f.render_widget(
+            BrailleAreaChart::new(&charge_hist, t.battery, t.battery_fill)
+                .title("Battery Charge over 1 minute")
+                .max_label("100%")
+                .max_y(100.0)
+                .show_grid(app.config.show_grid)
+                .colors(t.grid, t.surface, t.muted),
+            split[2],
+        );
+    } else if inner.height >= 6 {
+        let split = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+            .split(inner);
+
+        f.render_widget(
+            BrailleAreaChart::new(&power_hist, t.battery, t.battery_fill)
+                .title(power_title)
+                .max_label(&power_max_lbl)
+                .max_y(peak_w.max(1.0))
+                .show_grid(app.config.show_grid)
+                .colors(t.grid, t.surface, t.muted),
+            split[0],
+        );
+
+        f.render_widget(
+            BrailleAreaChart::new(&charge_hist, t.battery, t.battery_fill)
+                .title("Battery Charge over 1 minute")
+                .max_label("100%")
+                .max_y(100.0)
+                .show_grid(app.config.show_grid)
+                .colors(t.grid, t.surface, t.muted),
+            split[1],
+        );
+    } else if inner.height >= 3 {
+        f.render_widget(
+            BrailleAreaChart::new(&charge_hist, t.battery, t.battery_fill)
+                .title("Battery Charge over 1 minute")
+                .max_label("100%")
+                .max_y(100.0)
+                .show_grid(app.config.show_grid)
+                .colors(t.grid, t.surface, t.muted),
+            inner,
+        );
+    }
+
+    let pct_color = if bat.percentage <= 15.0 {
+        t.error
+    } else if bat.percentage <= 30.0 {
+        t.warning
+    } else {
+        t.battery
+    };
+
+    let (hero_w, spec_w) = stats_column_widths(stats_area);
+    let mut hero = Vec::new();
+    push_hero_pair(
+        &mut hero,
+        "Percentage",
+        &format_pct(bat.percentage),
+        "Energy",
+        &bat.energy_wh
+            .map(|w| format!("{w:.1} Wh"))
+            .unwrap_or_else(|| "N/A".into()),
+        hero_w,
+        t.muted,
+        pct_color,
+        t.text,
+    );
+    hero.push(Line::from(""));
+    push_hero_pair(
+        &mut hero,
+        "Voltage",
+        &bat.voltage_v
+            .map(|v| format!("{v:.1} V"))
+            .unwrap_or_else(|| "N/A".into()),
+        "Power",
+        &format!("{:.2} W", bat.power_watts),
+        hero_w,
+        t.muted,
+        t.text,
+        t.text,
+    );
+    hero.push(Line::from(""));
+    push_hero_pair(
+        &mut hero,
+        "State",
+        &bat.status,
+        "Charge Cycles",
+        &bat.cycle_count
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| "N/A".into()),
+        hero_w,
+        t.muted,
+        t.text,
+        t.text,
+    );
+
+    let mut spec_lines = vec![
+        spec_row(
+            "Serial",
+            bat.serial.as_deref().unwrap_or("N/A"),
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+        spec_row("Type", &bat.supply_type, spec_w, t.muted, t.text),
+        spec_row(
+            "Powering System",
+            if bat.powering_system { "Yes" } else { "No" },
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+        spec_row("Technology", &bat.technology, spec_w, t.muted, t.text),
+        spec_row(
+            "Capacity",
+            &bat.health_pct
+                .map(|h| format!("{h:.0}%"))
+                .unwrap_or_else(|| "N/A".into()),
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+        spec_row(
+            "Energy Full",
+            &bat.energy_full_wh
+                .map(|w| format!("{w:.1} Wh"))
+                .unwrap_or_else(|| "N/A".into()),
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+        spec_row(
+            "Energy Full (design)",
+            &bat.energy_full_design_wh
+                .map(|w| format!("{w:.1} Wh"))
+                .unwrap_or_else(|| "N/A".into()),
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+        spec_row(
+            "Voltage min (design)",
+            &bat.voltage_min_design_v
+                .map(|v| format!("{v:.1} V"))
+                .unwrap_or_else(|| "N/A".into()),
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+        spec_row(
+            "Charge Threshold",
+            bat.charge_threshold.as_deref().unwrap_or("N/A"),
+            spec_w,
+            t.muted,
+            t.text,
+        ),
+    ];
+    if let Some(secs) = bat.time_remaining_secs {
+        spec_lines.push(spec_row(
+            "Est. Time",
+            &format_duration_hm(secs),
+            spec_w,
+            t.muted,
+            t.text,
+        ));
+    }
+
+    render_stats_panel(f, app, hero, spec_lines, stats_area);
+}
+
 fn stats_column_widths(stats_area: Rect) -> (usize, usize) {
     let inner_w = stats_area.width.saturating_sub(4) as usize;
     if stats_area.width >= 56 && stats_area.height <= 14 {
-        let half = (inner_w.saturating_sub(3) / 2).max(16);
-        (half, half)
+        let avail = inner_w.saturating_sub(3);
+        let left = (avail * 48 / 100).max(16);
+        let right = avail.saturating_sub(left).max(16);
+        (left, right)
     } else {
         (inner_w.max(16), inner_w.max(16))
     }

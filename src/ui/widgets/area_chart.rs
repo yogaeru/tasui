@@ -88,7 +88,8 @@ impl<'a> BrailleAreaChart<'a> {
 
 impl Widget for BrailleAreaChart<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        if area.width < 2 || area.height < 2 {
+        let min_h = if self.compact { 1 } else { 2 };
+        if area.width < 2 || area.height < min_h {
             return;
         }
 

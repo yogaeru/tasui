@@ -671,6 +671,7 @@ mod tests {
             gpus: vec![],
             disks: vec![],
             networks: vec![],
+            batteries: vec![],
             processes: ProcessSnapshot {
                 total_processes: 2,
                 running_apps_count: 1,

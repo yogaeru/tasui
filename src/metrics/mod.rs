@@ -1,3 +1,4 @@
+pub mod battery;
 pub mod cpu;
 pub mod disk;
 pub mod gpu;
@@ -10,6 +11,7 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use battery::{BatteryCollector, BatterySnapshot};
 use cpu::{CpuCollector, CpuSnapshot};
 use disk::{DiskCollector, DiskSnapshot};
 use gpu::{GpuMonitor, GpuSnapshot};
@@ -56,6 +58,7 @@ pub enum DeviceKind {
     Gpu(usize),
     Disk(usize),
     Network(usize),
+    Battery(usize),
 }
 
 #[derive(Debug, Clone)]
@@ -65,6 +68,7 @@ pub struct TelemetrySnapshot {
     pub gpus: Vec<GpuSnapshot>,
     pub disks: Vec<DiskSnapshot>,
     pub networks: Vec<NetworkSnapshot>,
+    pub batteries: Vec<BatterySnapshot>,
     pub processes: ProcessSnapshot,
     pub has_gpu: bool,
 }
@@ -93,6 +97,7 @@ pub fn spawn_collector(
             let mut disk = DiskCollector::new();
             let mut net = NetworkCollector::new();
             let mut gpu = GpuMonitor::new();
+            let mut battery = BatteryCollector::new();
             let mut proc_col = ProcessCollector::new();
 
             let mut interval = initial_interval;
@@ -114,6 +119,7 @@ pub fn spawn_collector(
                     let mem_snap = mem.sample();
                     let disks_snap = disk.sample();
                     let nets_snap = net.sample();
+                    let batteries_snap = battery.sample();
                     let cpu_raw = cpu.sample(None);
 
                     if do_procs {
@@ -132,6 +138,7 @@ pub fn spawn_collector(
                         gpus,
                         disks: disks_snap,
                         networks: nets_snap,
+                        batteries: batteries_snap,
                         processes: last_proc_snapshot.clone(),
                         has_gpu,
                     };

@@ -133,8 +133,8 @@ impl Default for PerformanceState {
             selected_device: 0,
             sidebar_scroll: 0,
             sidebar_visible: true,
-            left_sidebar_width: 36,
             right_sidebar_width: 40,
+            left_sidebar_width: 32,
             dragging: DragTarget::None,
             cpu_per_core: false,
             focus: PerformanceFocus::Sidebar,
@@ -449,6 +449,9 @@ impl App {
         }
         for i in 0..snap.networks.len() {
             devices.push(DeviceKind::Network(i));
+        }
+        for i in 0..snap.batteries.len() {
+            devices.push(DeviceKind::Battery(i));
         }
         self.perf.devices = devices;
         if self.perf.selected_device >= self.perf.devices.len() {
