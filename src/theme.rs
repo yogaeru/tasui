@@ -26,17 +26,17 @@ pub struct SimpleTokens {
 impl Default for SimpleTokens {
     fn default() -> Self {
         Self {
-            background: rgb(0x11, 0x13, 0x18),
-            surface: rgb(0x19, 0x1C, 0x22),
-            surface_high: rgb(0x28, 0x2A, 0x31),
-            text: rgb(0xE2, 0xE2, 0xE9),
-            muted: rgb(0x9A, 0xA2, 0xB1),
-            border: rgb(0x45, 0x4C, 0x5C),
-            primary: rgb(0x4E, 0xA1, 0xF3),
-            secondary: rgb(0x34, 0xD3, 0x99),
-            tertiary: rgb(0xC0, 0x84, 0xFC),
-            warning: rgb(0xFB, 0xBF, 0x24),
-            error: rgb(0xF8, 0x71, 0x71),
+            background: rgb(0x1F, 0x1F, 0x28),
+            surface: rgb(0x16, 0x16, 0x1D),
+            surface_high: rgb(0x2A, 0x2A, 0x37),
+            text: rgb(0xDC, 0xD7, 0xBA),
+            muted: rgb(0x9E, 0x9B, 0x93),
+            border: rgb(0x54, 0x54, 0x6D),
+            primary: rgb(0x7E, 0x9C, 0xD8),
+            secondary: rgb(0x98, 0xBB, 0x6C),
+            tertiary: rgb(0x95, 0x7F, 0xB8),
+            warning: rgb(0xE6, 0xC3, 0x84),
+            error: rgb(0xE4, 0x68, 0x76),
         }
     }
 }
@@ -92,7 +92,7 @@ impl Default for Theme {
 }
 
 pub const PRESET_NAMES: &[&str] = &[
-    "default",
+    "kanagawa",
     "catppuccin-mocha",
     "catppuccin-macchiato",
     "nord",
@@ -100,7 +100,6 @@ pub const PRESET_NAMES: &[&str] = &[
     "tokyo-night",
     "gruvbox",
     "rose-pine",
-    "kanagawa",
     "everforest",
     "one-dark",
 ];
@@ -113,15 +112,15 @@ impl Theme {
     pub fn default_dark() -> Self {
         Self::from_tokens(
             SimpleTokens::default(),
-            "preset: default".to_string(),
-            Some("default".to_string()),
+            "preset: kanagawa".to_string(),
+            Some("kanagawa".to_string()),
         )
     }
 
     pub fn from_preset(name: &str) -> Option<Self> {
         let key = name.trim().to_ascii_lowercase().replace('_', "-");
         let (canonical, tokens) = match key.as_str() {
-            "default" | "mission-center" => ("default", SimpleTokens::default()),
+            "kanagawa" => ("kanagawa", SimpleTokens::default()),
             "catppuccin-mocha" | "catppuccin" | "mocha" => (
                 "catppuccin-mocha",
                 SimpleTokens {
@@ -232,22 +231,6 @@ impl Theme {
                     tertiary: rgb(0xC4, 0xA7, 0xE7),
                     warning: rgb(0xF6, 0xC1, 0x77),
                     error: rgb(0xEB, 0x6F, 0x92),
-                },
-            ),
-            "kanagawa" => (
-                "kanagawa",
-                SimpleTokens {
-                    background: rgb(0x1F, 0x1F, 0x28),
-                    surface: rgb(0x16, 0x16, 0x1D),
-                    surface_high: rgb(0x2A, 0x2A, 0x37),
-                    text: rgb(0xDC, 0xD7, 0xBA),
-                    muted: rgb(0x9E, 0x9B, 0x93),
-                    border: rgb(0x54, 0x54, 0x6D),
-                    primary: rgb(0x7E, 0x9C, 0xD8),
-                    secondary: rgb(0x98, 0xBB, 0x6C),
-                    tertiary: rgb(0x95, 0x7F, 0xB8),
-                    warning: rgb(0xE6, 0xC3, 0x84),
-                    error: rgb(0xE4, 0x68, 0x76),
                 },
             ),
             "everforest" => (
@@ -603,22 +586,22 @@ fn parse_toml_string(raw: &str) -> Option<String> {
     }
 }
 
-const DEFAULT_TOML_TEMPLATE: &str = r##"# monitoringtui Material You Theme (Single-Source TOML, 11 Tokens)
+const DEFAULT_TOML_TEMPLATE: &str = r##"# monitoringtui Material You Theme (Single-Source TOML, 11 Tokens — Kanagawa Default)
 # Place at ~/.config/monitoringtui/theme.toml
 # Press 'R' inside the TUI to reload changes, or press 'c' to switch presets live.
 # Tip: Use "transparent" or "reset" for background to inherit terminal transparency.
 
-background = "#111318"
-surface = "#191C22"
-surface_high = "#282A31"
-text = "#E2E2E9"
-muted = "#9AA2B1"
-border = "#454C5C"
-primary = "#4EA1F3"
-secondary = "#34D399"
-tertiary = "#C084FC"
-warning = "#FBBF24"
-error = "#F87171"
+background = "#1F1F28"
+surface = "#16161D"
+surface_high = "#2A2A37"
+text = "#DCD7BA"
+muted = "#9E9B93"
+border = "#54546D"
+primary = "#7E9CD8"
+secondary = "#98BB6C"
+tertiary = "#957FB8"
+warning = "#E6C384"
+error = "#E46876"
 "##;
 
 #[cfg(test)]

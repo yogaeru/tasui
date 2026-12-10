@@ -62,7 +62,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            theme: "default".to_string(),
+            theme: "kanagawa".to_string(),
             border_style: BorderKind::Rounded,
             icons: true,
             transparent_background: false,
@@ -218,9 +218,9 @@ const DEFAULT_CONFIG_TEMPLATE: &str = r##"# monitoringtui Appearance & Behavior 
 
 [appearance]
 # Built-in preset name or path to a custom theme.toml file:
-# Presets: default, catppuccin-mocha, catppuccin-macchiato, nord, dracula,
-#          tokyo-night, gruvbox, rose-pine, kanagawa, everforest, one-dark
-theme = "default"
+# Presets: kanagawa, catppuccin-mocha, catppuccin-macchiato, nord, dracula,
+#          tokyo-night, gruvbox, rose-pine, everforest, one-dark
+theme = "kanagawa"
 
 # Border style for cards, panels, and modals:
 # "rounded" | "plain" | "double" | "thick" | "none"

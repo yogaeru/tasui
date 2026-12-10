@@ -57,7 +57,7 @@ flowchart LR
 |---|---|
 | `src/main.rs` | CLI parsing, `TerminalGuard` RAII terminal restoration, panic hook, thread wiring, main loop |
 | `src/config.rs` | Pure TOML parser for `config.toml` (`BorderKind`, icons, sidebar widths, grid, interval) |
-| `src/theme.rs` | Single-source 11-token Material You TOML parser, color derivation, 11 built-in presets |
+| `src/theme.rs` | Single-source 11-token Material You TOML parser, color derivation, 10 built-in presets (Kanagawa default) |
 | `src/app.rs` | Central `App` state, tree row flattening/folding/sorting, sidebar resizing, signal execution |
 | `src/input.rs` | Modal/Search/Normal key dispatch, 2-key Vim sequences, mouse clicks & border drag |
 | `src/metrics/mod.rs` | `RingBuffer` (60 samples), `TelemetrySnapshot`, `CollectorCommand`, collector thread loop |
@@ -134,7 +134,7 @@ flowchart LR
 
 Both configuration and themes use pure TOML parsed without external TOML/JSON crate dependencies:
 - **`Config` (`src/config.rs`)**: Loaded from `--config <path>` or `$XDG_CONFIG_HOME/monitoringtui/config.toml` (`~/.config/monitoringtui/config.toml`). Controls `theme`, `border_style` (`BorderKind`), `icons` (`Icons::nerd()` vs `Icons::plain()`), `transparent_background`, `show_grid`, `left_sidebar_width`, `right_sidebar_width`, `show_sidebar`, `interval_ms`, and `default_tab`.
-- **`Theme` (`src/theme.rs`)**: Single-source **11-token** Material You schema (`background`, `surface`, `surface_high`, `text`, `muted`, `border`, `primary`, `secondary`, `tertiary`, `warning`, `error`) with MD3 aliases (`on_surface`, `on_surface_variant`, `outline`, `surface_container`, etc.). All container tones, contrast foregrounds, grid lines, and per-device chart colors are derived automatically via RGB blending. Includes 11 built-in presets (`default`, `catppuccin-mocha`, `catppuccin-macchiato`, `nord`, `dracula`, `tokyo-night`, `gruvbox`, `rose-pine`, `kanagawa`, `everforest`, `one-dark`), interactive live-preview `ThemePicker` (`c`), and instant reload (`R`).
+- **`Theme` (`src/theme.rs`)**: Single-source **11-token** Material You schema (`background`, `surface`, `surface_high`, `text`, `muted`, `border`, `primary`, `secondary`, `tertiary`, `warning`, `error`) with MD3 aliases (`on_surface`, `on_surface_variant`, `outline`, `surface_container`, etc.). All container tones, contrast foregrounds, grid lines, and per-device chart colors are derived automatically via RGB blending. Includes 10 built-in presets (`kanagawa` default, `catppuccin-mocha`, `catppuccin-macchiato`, `nord`, `dracula`, `tokyo-night`, `gruvbox`, `rose-pine`, `everforest`, `one-dark`), interactive live-preview `ThemePicker` (`c`), and instant reload (`R`).
 
 ---
 

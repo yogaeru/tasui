@@ -1,15 +1,15 @@
-# monitoringtui Material You Theme (Single-Source TOML, 11 Tokens)
+# monitoringtui Material You Theme (Single-Source TOML, 11 Tokens — Kanagawa Default)
 # Copy to ~/.config/monitoringtui/theme.toml
 # Press 'R' inside the TUI to reload changes, or press 'c' to switch presets live.
 
-background = "#111318"
-surface = "#191C22"
-surface_high = "#282A31"
-text = "#E2E2E9"
-muted = "#9AA2B1"
-border = "#454C5C"
-primary = "#4EA1F3"
-secondary = "#34D399"
-tertiary = "#C084FC"
-warning = "#FBBF24"
-error = "#F87171"
+background = "#1F1F28"
+surface = "#16161D"
+surface_high = "#2A2A37"
+text = "#DCD7BA"
+muted = "#9E9B93"
+border = "#54546D"
+primary = "#7E9CD8"
+secondary = "#98BB6C"
+tertiary = "#957FB8"
+warning = "#E6C384"
+error = "#E46876"

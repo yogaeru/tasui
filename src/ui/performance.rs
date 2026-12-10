@@ -428,61 +428,64 @@ fn render_cpu_detail(f: &mut Frame, app: &mut App, cpu: &CpuSnapshot, area: Rect
 
     let t = &app.theme;
     let icons = app.icons();
-    let chart_block = app
-        .config
-        .border_style
-        .apply_to_block(Block::default())
-        .border_style(Style::default().fg(t.border))
-        .style(Style::default().bg(t.surface));
-    let chart_inner = chart_block.inner(charts_area);
-    f.render_widget(chart_block, charts_area);
 
     if app.perf.cpu_per_core && !cpu.per_core_pct.is_empty() {
-        render_cpu_per_core_grid(f, app, cpu, chart_inner);
-    } else if chart_inner.height >= 10 && cpu.temp_celsius.is_some() {
-        let split = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Percentage(62),
-                Constraint::Length(1),
-                Constraint::Percentage(38),
-            ])
-            .split(chart_inner);
+        render_cpu_per_core_grid(f, app, cpu, charts_area);
+    } else {
+        let chart_block = app
+            .config
+            .border_style
+            .apply_to_block(Block::default())
+            .border_style(Style::default().fg(t.border))
+            .style(Style::default().bg(t.surface));
+        let chart_inner = chart_block.inner(charts_area);
+        f.render_widget(chart_block, charts_area);
 
-        let util_data = cpu.util_history.as_vec();
-        f.render_widget(
-            BrailleAreaChart::new(&util_data, t.cpu, t.cpu_fill)
-                .title("Utilization over 1 minute")
-                .max_label("100%")
-                .max_y(100.0)
-                .show_grid(app.config.show_grid)
-                .colors(t.grid, t.surface, t.muted),
-            split[0],
-        );
+        if chart_inner.height >= 10 && cpu.temp_celsius.is_some() {
+            let split = Layout::default()
+                .direction(Direction::Vertical)
+                .constraints([
+                    Constraint::Percentage(62),
+                    Constraint::Length(1),
+                    Constraint::Percentage(38),
+                ])
+                .split(chart_inner);
 
-        let temp_data = cpu.temp_history.as_vec();
-        let temp_max = cpu.temp_history.max_val().max(85.0).ceil();
-        let temp_lbl = format!("{temp_max:.0} °C");
-        f.render_widget(
-            BrailleAreaChart::new(&temp_data, t.cpu, t.cpu_fill)
-                .title("Temperature over 1 minute")
-                .max_label(&temp_lbl)
-                .max_y(temp_max)
-                .show_grid(app.config.show_grid)
-                .colors(t.grid, t.surface, t.muted),
-            split[2],
-        );
-    } else if chart_inner.height >= 3 {
-        let util_data = cpu.util_history.as_vec();
-        f.render_widget(
-            BrailleAreaChart::new(&util_data, t.cpu, t.cpu_fill)
-                .title("Utilization over 1 minute")
-                .max_label("100%")
-                .max_y(100.0)
-                .show_grid(app.config.show_grid)
-                .colors(t.grid, t.surface, t.muted),
-            chart_inner,
-        );
+            let util_data = cpu.util_history.as_vec();
+            f.render_widget(
+                BrailleAreaChart::new(&util_data, t.cpu, t.cpu_fill)
+                    .title("Utilization over 1 minute")
+                    .max_label("100%")
+                    .max_y(100.0)
+                    .show_grid(app.config.show_grid)
+                    .colors(t.grid, t.surface, t.muted),
+                split[0],
+            );
+
+            let temp_data = cpu.temp_history.as_vec();
+            let temp_max = cpu.temp_history.max_val().max(85.0).ceil();
+            let temp_lbl = format!("{temp_max:.0} °C");
+            f.render_widget(
+                BrailleAreaChart::new(&temp_data, t.cpu, t.cpu_fill)
+                    .title("Temperature over 1 minute")
+                    .max_label(&temp_lbl)
+                    .max_y(temp_max)
+                    .show_grid(app.config.show_grid)
+                    .colors(t.grid, t.surface, t.muted),
+                split[2],
+            );
+        } else if chart_inner.height >= 3 {
+            let util_data = cpu.util_history.as_vec();
+            f.render_widget(
+                BrailleAreaChart::new(&util_data, t.cpu, t.cpu_fill)
+                    .title("Utilization over 1 minute")
+                    .max_label("100%")
+                    .max_y(100.0)
+                    .show_grid(app.config.show_grid)
+                    .colors(t.grid, t.surface, t.muted),
+                chart_inner,
+            );
+        }
     }
 
     let (hero_w, spec_w) = stats_column_widths(stats_area);
@@ -589,10 +592,12 @@ fn render_cpu_per_core_grid(f: &mut Frame, app: &App, cpu: &CpuSnapshot, area: R
         return;
     }
 
+    let is_borderless = app.config.border_style == crate::config::BorderKind::None;
     let row_constraints = vec![Constraint::Ratio(1, rows as u32); rows];
     let row_rects = Layout::default()
         .direction(Direction::Vertical)
         .constraints(row_constraints)
+        .spacing(if is_borderless { 1 } else { 0 })
         .split(area);
 
     for r in 0..rows {
@@ -600,6 +605,7 @@ fn render_cpu_per_core_grid(f: &mut Frame, app: &App, cpu: &CpuSnapshot, area: R
         let col_rects = Layout::default()
             .direction(Direction::Horizontal)
             .constraints(col_constraints)
+            .spacing(1)
             .split(row_rects[r]);
         for c in 0..cols {
             let idx = r * cols + c;
@@ -612,17 +618,62 @@ fn render_cpu_per_core_grid(f: &mut Frame, app: &App, cpu: &CpuSnapshot, area: R
                 .get(idx)
                 .map(|rb| rb.as_vec())
                 .unwrap_or_default();
-            let title = format!("CPU {idx}");
-            let lbl = format_pct(pct);
-            f.render_widget(
-                BrailleAreaChart::new(&hist, t.cpu, t.cpu_fill)
-                    .title(&title)
-                    .max_label(&lbl)
-                    .max_y(100.0)
-                    .show_grid(app.config.show_grid)
-                    .colors(t.grid, t.surface, t.muted),
-                col_rects[c],
-            );
+            let pct_lbl = format_pct(pct);
+            let pct_color = if pct >= 85.0 {
+                t.error
+            } else if pct >= 60.0 {
+                t.warning
+            } else {
+                t.cpu
+            };
+
+            if is_borderless {
+                let title = format!("CPU {idx}");
+                f.render_widget(
+                    BrailleAreaChart::new(&hist, t.cpu, t.cpu_fill)
+                        .title(&title)
+                        .max_label(&pct_lbl)
+                        .max_y(100.0)
+                        .show_grid(app.config.show_grid)
+                        .colors(t.grid, t.surface, t.muted),
+                    col_rects[c],
+                );
+            } else {
+                let card = app
+                    .config
+                    .border_style
+                    .apply_to_block(
+                        Block::default()
+                            .title_top(Line::from(Span::styled(
+                                format!(" CPU {idx} "),
+                                Style::default().fg(t.text).add_modifier(Modifier::BOLD),
+                            )))
+                            .title_top(
+                                Line::from(Span::styled(
+                                    format!(" {pct_lbl} "),
+                                    Style::default()
+                                        .fg(pct_color)
+                                        .add_modifier(Modifier::BOLD),
+                                ))
+                                .right_aligned(),
+                            ),
+                    )
+                    .border_style(Style::default().fg(t.border))
+                    .style(Style::default().bg(t.surface));
+                let card_inner = card.inner(col_rects[c]);
+                f.render_widget(card, col_rects[c]);
+
+                if card_inner.width >= 2 && card_inner.height >= 2 {
+                    f.render_widget(
+                        BrailleAreaChart::new(&hist, t.cpu, t.cpu_fill)
+                            .max_y(100.0)
+                            .show_grid(app.config.show_grid)
+                            .colors(t.grid, t.surface, t.muted)
+                            .compact(card_inner.height < 3),
+                        card_inner,
+                    );
+                }
+            }
         }
     }
 }

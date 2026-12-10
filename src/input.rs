@@ -761,7 +761,7 @@ mod tests {
         handle_key(&mut app, key(KeyCode::Char('j')));
         assert_eq!(app.theme.preset_id.as_deref(), Some("catppuccin-mocha"));
         handle_key(&mut app, key(KeyCode::Esc));
-        assert_eq!(app.theme.preset_id.as_deref(), Some("default"));
+        assert_eq!(app.theme.preset_id.as_deref(), Some("kanagawa"));
 
         // Dynamic sidebar resize keys on Performance tab
         handle_key(&mut app, key(KeyCode::Char('1')));

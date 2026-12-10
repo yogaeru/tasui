@@ -3,13 +3,13 @@
 # Press 'R' inside the TUI to reload config.toml and theme.toml.
 
 [appearance]
-# Built-in presets: default, catppuccin-mocha, catppuccin-macchiato, nord, dracula,
-#                   tokyo-night, gruvbox, rose-pine, kanagawa, everforest, one-dark
+# Built-in presets: kanagawa, catppuccin-mocha, catppuccin-macchiato, nord, dracula,
+#                   tokyo-night, gruvbox, rose-pine, everforest, one-dark
 # Or set a path to a custom theme.toml file: "~/.config/monitoringtui/theme.toml"
-theme = "default"
+theme = "kanagawa"
 
 # Border style: "rounded" | "plain" | "double" | "thick" | "none"
-border_style = "plain"
+border_style = "rounded"
 
 # JetBrainsMono Nerd Font glyphs (true by default)
 icons = true

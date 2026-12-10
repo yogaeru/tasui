@@ -19,7 +19,7 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
   - Built-in minimum terminal size gate (`90×24`) prevents garbled layouts on tiny windows, while responsive multi-column fallbacks keep charts and hardware specs visible on compact terminals.
 - **Unified TOML Configuration & Material You Themes**
   - Pure TOML config (`~/.config/monitoringtui/config.toml`) for borders (`rounded`, `plain`, `double`, `thick`, `none`), JetBrainsMono Nerd Font icons (`icons = true` by default), transparent background, gridlines, and default sidebar widths.
-  - Simplified single-source **11-token** Material You theme (`~/.config/monitoringtui/theme.toml`) plus **11 built-in presets** with an interactive **Live Preview Theme Picker (`c`)** and instant reload (`R`).
+  - Simplified single-source **11-token** Material You theme (`~/.config/monitoringtui/theme.toml`) plus **10 built-in presets** (Kanagawa by default) with an interactive **Live Preview Theme Picker (`c`)** and instant reload (`R`).
 
 ---
 
@@ -122,7 +122,7 @@ Default location: `$XDG_CONFIG_HOME/monitoringtui/config.toml` (or `~/.config/mo
 
 ```toml
 [appearance]
-theme = "default"               # preset name or path to theme.toml
+theme = "kanagawa"              # preset name or path to theme.toml
 border_style = "rounded"        # "rounded" | "plain" | "double" | "thick" | "none"
 icons = true                    # JetBrainsMono Nerd Font glyphs
 transparent_background = false  # inherit terminal background (Color::Reset)
@@ -151,24 +151,24 @@ monitoringtui --init-theme
 ```
 
 ```toml
-background = "#111318"
-surface = "#191C22"
-surface_high = "#282A31"
-text = "#E2E2E9"
-muted = "#9AA2B1"
-border = "#454C5C"
-primary = "#4EA1F3"
-secondary = "#34D399"
-tertiary = "#C084FC"
-warning = "#FBBF24"
-error = "#F87171"
+background = "#1F1F28"
+surface = "#16161D"
+surface_high = "#2A2A37"
+text = "#DCD7BA"
+muted = "#9E9B93"
+border = "#54546D"
+primary = "#7E9CD8"
+secondary = "#98BB6C"
+tertiary = "#957FB8"
+warning = "#E6C384"
+error = "#E46876"
 ```
 
 ### Built-in Theme Presets
 
 Switch anytime by pressing `c` inside the app, passing `--theme <name>`, or setting `theme = "<name>"` in `config.toml`:
 
-`default`, `catppuccin-mocha`, `catppuccin-macchiato`, `nord`, `dracula`, `tokyo-night`, `gruvbox`, `rose-pine`, `kanagawa`, `everforest`, `one-dark`
+`kanagawa` (default), `catppuccin-mocha`, `catppuccin-macchiato`, `nord`, `dracula`, `tokyo-night`, `gruvbox`, `rose-pine`, `everforest`, `one-dark`
 
 ### `matugen` Integration
 

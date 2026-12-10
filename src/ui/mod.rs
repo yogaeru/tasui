@@ -568,6 +568,11 @@ mod tests {
                 app.perf.selected_device = 0;
                 app.perf.cpu_per_core = true;
                 terminal.draw(|f| render(f, &mut app)).unwrap();
+                let per_core_buf = terminal.backend().buffer().clone();
+                let per_core_flat: String = per_core_buf.content().iter().map(|c| c.symbol()).collect();
+                assert!(per_core_flat.contains("CPU 0"));
+                assert!(per_core_flat.contains("CPU 1"));
+                assert!(!per_core_flat.contains("%CPU"));
 
                 app.switch_tab(ActiveTab::Apps);
                 terminal.draw(|f| render(f, &mut app)).unwrap();
