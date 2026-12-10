@@ -109,7 +109,7 @@ pub fn spawn_collector(
 
                 if !paused || first_tick {
                     let do_procs = scan_processes || first_tick;
-                    let (gpus, pid_gpu_map) = gpu.sample(do_procs);
+                    let (gpus, pid_gpu_map) = gpu.sample(do_procs, interval);
                     let has_gpu = !gpus.is_empty();
                     let mem_snap = mem.sample();
                     let disks_snap = disk.sample();
