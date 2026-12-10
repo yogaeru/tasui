@@ -347,8 +347,8 @@ mod tests {
             memory_bytes: 382 * 1024 * 1024,
             swap_bytes: 54 * 1024 * 1024,
             drive_bytes_per_sec: 32_768.0,
-            gpu_pct: 2.0,
-            gpu_mem_bytes: 128 * 1024 * 1024,
+            gpu_pct: 21.0,
+            gpu_mem_bytes: 120 * 1024 * 1024,
             cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-umbriel-1630-1.scope".into(),
         };
 
@@ -410,7 +410,7 @@ mod tests {
                 utilization_pct: 21.0,
                 vram_used_bytes: 1200 * 1024 * 1024,
                 vram_total_bytes: 4096 * 1024 * 1024,
-                vram_pct: 30.0,
+                vram_pct: 40.0,
                 temp_celsius: Some(54.0),
                 power_draw_watts: Some(25.0),
                 core_clock_mhz: Some(1500),
@@ -465,8 +465,8 @@ mod tests {
                     memory_bytes: 382 * 1024 * 1024,
                     swap_bytes: 54 * 1024 * 1024,
                     drive_bytes_per_sec: 32_768.0,
-                    gpu_pct: 2.0,
-                    gpu_mem_bytes: 128 * 1024 * 1024,
+                    gpu_pct: 21.0,
+                    gpu_mem_bytes: 120 * 1024 * 1024,
                 }],
                 process_tree: vec![],
                 flat_processes: vec![proc_entry],
@@ -565,6 +565,21 @@ mod tests {
                     terminal.draw(|f| render(f, &mut app)).unwrap();
                 }
 
+                // Check left sidebar column layout: CPU card must not include GHz or bullet-joined temp
+                app.perf.selected_device = 0;
+                terminal.draw(|f| render(f, &mut app)).unwrap();
+                let sb_buf = terminal.backend().buffer().clone();
+                let mut sb_text = String::new();
+                for y in 0..sb_buf.area.height {
+                    for x in 0..36u16.min(sb_buf.area.width) {
+                        sb_text.push_str(sb_buf.cell((x, y)).unwrap().symbol());
+                    }
+                    sb_text.push('\n');
+                }
+                assert!(!sb_text.contains("4.31 GHz"));
+                assert!(!sb_text.contains("• 68°C"));
+                assert!(sb_text.contains("68°C"));
+
                 app.perf.selected_device = 0;
                 app.perf.cpu_per_core = true;
                 terminal.draw(|f| render(f, &mut app)).unwrap();
@@ -576,6 +591,11 @@ mod tests {
 
                 app.switch_tab(ActiveTab::Apps);
                 terminal.draw(|f| render(f, &mut app)).unwrap();
+                let apps_buf = terminal.backend().buffer().clone();
+                let apps_flat: String = apps_buf.content().iter().map(|c| c.symbol()).collect();
+                assert!(apps_flat.contains("GPU"));
+                assert!(apps_flat.contains("GPU Mem"));
+                assert!(!app.hit_map.apps_headers.is_empty());
 
                 app.apps.selected_idx = 1;
                 app.open_kill_confirm(libc::SIGTERM, "SIGTERM");
@@ -594,5 +614,86 @@ mod tests {
                 terminal.draw(|f| render(f, &mut app)).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn uniform_sidebar_cards_and_gapless_per_core_grid() {
+        let mut snap = sample_snapshot();
+        // Add extra network interfaces so sidebar scrolls (total 8 devices)
+        for idx in 1..=4 {
+            snap.networks.push(NetworkSnapshot {
+                iface: format!("eth{idx}"),
+                display_name: format!("Wired (eth{idx})"),
+                kind: NetKind::Wired,
+                operstate: if idx % 2 == 0 { "Unavailable" } else { "Connected" }.into(),
+                is_up: idx % 2 != 0,
+                link_speed_mbps: None,
+                mac_address: "00:11:22:33:44:55".into(),
+                ipv4_addrs: vec![],
+                ipv6_addrs: vec![],
+                rx_bytes_per_sec: 0.0,
+                tx_bytes_per_sec: 0.0,
+                total_rx_bytes: 0,
+                total_tx_bytes: 0,
+                rx_history: RingBuffer::new(60),
+                tx_history: RingBuffer::new(60),
+            });
+        }
+
+        let backend = TestBackend::new(140, 42);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new(
+            Config::default(),
+            None,
+            Theme::default_dark(),
+            None,
+            ActiveTab::Performance,
+            1000,
+            None,
+        );
+        app.apply_snapshot(snap);
+        app.perf.cpu_per_core = true;
+        terminal.draw(|f| render(f, &mut app)).unwrap();
+
+        // Every rendered sidebar card must have identical height and uniform spacing
+        let first_h = app.hit_map.device_cards[0].0.height;
+        assert!(app.hit_map.device_cards.iter().all(|(r, _)| r.height == first_h));
+        if app.hit_map.device_cards.len() >= 3 {
+            let gap0 = app.hit_map.device_cards[1].0.y
+                - (app.hit_map.device_cards[0].0.y + app.hit_map.device_cards[0].0.height);
+            let gap1 = app.hit_map.device_cards[2].0.y
+                - (app.hit_map.device_cards[1].0.y + app.hit_map.device_cards[1].0.height);
+            assert_eq!(gap0, gap1);
+        }
+
+        let buf = terminal.backend().buffer().clone();
+        let flat: String = buf.content().iter().map(|c| c.symbol()).collect();
+        assert!(flat.contains("more below"));
+
+        // Verify bordered CPU per-core cards sit flush with zero horizontal/vertical gap
+        let mut cpu0_y = None;
+        let mut cpu3_y = None;
+        for y in 0..buf.area.height {
+            let row_str: String = (36..buf.area.width)
+                .map(|x| buf.cell((x, y)).unwrap().symbol())
+                .collect();
+            if row_str.contains("CPU 0") {
+                cpu0_y = Some(y);
+            }
+            if row_str.contains("CPU 3") {
+                cpu3_y = Some(y);
+            }
+        }
+        let y0 = cpu0_y.expect("CPU 0 found");
+        let y3 = cpu3_y.expect("CPU 3 found");
+        // The row immediately above CPU 3 top border must be CPU 0's bottom border (╰), not a blank gap
+        let above_cpu3: String = (36..56)
+            .map(|x| buf.cell((x, y3 - 1)).unwrap().symbol())
+            .collect();
+        assert!(
+            above_cpu3.contains('╰') || above_cpu3.contains('─'),
+            "expected flush border above CPU 3 at y={}, got '{above_cpu3}' (y0={y0})",
+            y3 - 1
+        );
     }
 }
