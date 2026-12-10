@@ -1,5 +1,5 @@
-# monitoringtui Material You Theme (Single-Source TOML, 11 Tokens — Kanagawa Default)
-# Copy to ~/.config/monitoringtui/theme.toml
+# tasui Material You Theme (Single-Source TOML, 11 Tokens — Kanagawa Default)
+# Copy to ~/.config/tasui/theme.toml
 # Press 'R' inside the TUI to reload changes, or press 'c' to switch presets live.
 
 background = "#1F1F28"

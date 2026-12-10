@@ -347,7 +347,7 @@ fn render_help(f: &mut Frame, app: &App, scroll: u16, area: Rect) {
         .config
         .border_style
         .apply_to_block(Block::default().title(Span::styled(
-            format!(" {} monitoringtui — Keybindings & Shortcuts ", icons.help),
+            format!(" {} tasui — Keybindings & Shortcuts ", icons.help),
             Style::default().fg(t.primary).add_modifier(Modifier::BOLD),
         )))
         .border_style(Style::default().fg(t.primary))

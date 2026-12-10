@@ -1,6 +1,6 @@
-# Architecture — `monitoringtui`
+# Architecture — `tasui`
 
-This document describes the internal architecture, threading model, Linux telemetry pipeline, rendering engine, theming/configuration system, and input state machine of `monitoringtui`.
+This document describes the internal architecture, threading model, Linux telemetry pipeline, rendering engine, theming/configuration system, and input state machine of `tasui`.
 
 ---
 
@@ -133,7 +133,7 @@ flowchart LR
 ## 6. Configuration & Material You Theming
 
 Both configuration and themes use pure TOML parsed without external TOML/JSON crate dependencies:
-- **`Config` (`src/config.rs`)**: Loaded from `--config <path>` or `$XDG_CONFIG_HOME/monitoringtui/config.toml` (`~/.config/monitoringtui/config.toml`). Controls `theme`, `border_style` (`BorderKind`), `icons` (`Icons::nerd()` vs `Icons::plain()`), `transparent_background`, `show_grid`, `left_sidebar_width`, `right_sidebar_width`, `show_sidebar`, `interval_ms`, and `default_tab`.
+- **`Config` (`src/config.rs`)**: Loaded from `--config <path>` or `$XDG_CONFIG_HOME/tasui/config.toml` (`~/.config/tasui/config.toml`). Controls `theme`, `border_style` (`BorderKind`), `icons` (`Icons::nerd()` vs `Icons::plain()`), `transparent_background`, `show_grid`, `left_sidebar_width`, `right_sidebar_width`, `show_sidebar`, `interval_ms`, and `default_tab`.
 - **`Theme` (`src/theme.rs`)**: Single-source **11-token** Material You schema (`background`, `surface`, `surface_high`, `text`, `muted`, `border`, `primary`, `secondary`, `tertiary`, `warning`, `error`) with MD3 aliases (`on_surface`, `on_surface_variant`, `outline`, `surface_container`, etc.). All container tones, contrast foregrounds, grid lines, and per-device chart colors are derived automatically via RGB blending. Includes 10 built-in presets (`kanagawa` default, `catppuccin-mocha`, `catppuccin-macchiato`, `nord`, `dracula`, `tokyo-night`, `gruvbox`, `rose-pine`, `everforest`, `one-dark`), interactive live-preview `ThemePicker` (`c`), and instant reload (`R`).
 
 ---

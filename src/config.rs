@@ -81,12 +81,12 @@ impl Config {
         if let Ok(xdg) = env::var("XDG_CONFIG_HOME")
             && !xdg.trim().is_empty()
         {
-            return Some(PathBuf::from(xdg).join("monitoringtui"));
+            return Some(PathBuf::from(xdg).join("tasui"));
         }
         env::var("HOME")
             .ok()
             .filter(|h| !h.trim().is_empty())
-            .map(|h| PathBuf::from(h).join(".config").join("monitoringtui"))
+            .map(|h| PathBuf::from(h).join(".config").join("tasui"))
     }
 
     pub fn default_path() -> Option<PathBuf> {
@@ -212,8 +212,8 @@ fn parse_u64(raw: &str, line_no: usize) -> Result<u64, String> {
         .map_err(|_| format!("expected integer at line {line_no}"))
 }
 
-const DEFAULT_CONFIG_TEMPLATE: &str = r##"# monitoringtui Appearance & Behavior Configuration
-# Default location: ~/.config/monitoringtui/config.toml
+const DEFAULT_CONFIG_TEMPLATE: &str = r##"# tasui Appearance & Behavior Configuration
+# Default location: ~/.config/tasui/config.toml
 # Press 'R' inside the TUI to reload config.toml and theme.toml.
 
 [appearance]

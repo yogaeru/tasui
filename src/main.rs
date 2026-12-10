@@ -133,10 +133,10 @@ fn parse_cli_args() -> Result<CliAction, String> {
 fn print_help() {
     println!(
         "\
-monitoringtui {} — Lightweight Linux system monitor TUI (Task Manager / Mission Center style)
+tasui {} — Lightweight Linux system monitor TUI (Task Manager / Mission Center style)
 
 USAGE:
-  monitoringtui [OPTIONS]
+  tasui [OPTIONS]
 
 OPTIONS:
   -i, --interval <MS>       Sampling interval in ms (250..10000, default: 1000)
@@ -201,7 +201,7 @@ fn main() {
             print_help();
         }
         CliAction::Version => {
-            println!("monitoringtui {}", env!("CARGO_PKG_VERSION"));
+            println!("tasui {}", env!("CARGO_PKG_VERSION"));
         }
         CliAction::InitTheme(path) => {
             if let Err(err) = run_init_theme(path) {

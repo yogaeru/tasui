@@ -1,5 +1,5 @@
-# Matugen TOML template for monitoringtui (~/.config/monitoringtui/theme.toml)
-# Press 'R' inside monitoringtui after regenerating to reload the theme.
+# Matugen TOML template for tasui (~/.config/tasui/theme.toml)
+# Press 'R' inside tasui after regenerating to reload the theme.
 
 background = "{{colors.background.default.hex}}"
 surface = "{{colors.surface_container.default.hex}}"

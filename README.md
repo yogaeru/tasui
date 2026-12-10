@@ -1,4 +1,4 @@
-# monitoringtui
+# tasui
 
 A lightweight Linux system monitor TUI written in **Rust + Ratatui**, inspired by **Windows Task Manager** and **Linux Mission Center**.
 
@@ -18,8 +18,8 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
   - Resize left and right Performance sidebars live with `[` / `]`, `{` / `}`, reset with `0`, or drag the sidebar borders directly with the mouse.
   - Built-in minimum terminal size gate (`90×24`) prevents garbled layouts on tiny windows, while responsive multi-column fallbacks keep charts and hardware specs visible on compact terminals.
 - **Unified TOML Configuration & Material You Themes**
-  - Pure TOML config (`~/.config/monitoringtui/config.toml`) for borders (`rounded`, `plain`, `double`, `thick`, `none`), JetBrainsMono Nerd Font icons (`icons = true` by default), transparent background, gridlines, and default sidebar widths.
-  - Simplified single-source **11-token** Material You theme (`~/.config/monitoringtui/theme.toml`) plus **10 built-in presets** (Kanagawa by default) with an interactive **Live Preview Theme Picker (`c`)** and instant reload (`R`).
+  - Pure TOML config (`~/.config/tasui/config.toml`) for borders (`rounded`, `plain`, `double`, `thick`, `none`), JetBrainsMono Nerd Font icons (`icons = true` by default), transparent background, gridlines, and default sidebar widths.
+  - Simplified single-source **11-token** Material You theme (`~/.config/tasui/theme.toml`) plus **10 built-in presets** (Kanagawa by default) with an interactive **Live Preview Theme Picker (`c`)** and instant reload (`R`).
 
 ---
 
@@ -35,11 +35,11 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
 
 ```bash
 git clone <your-repo-url>
-cd monitoringtui
+cd tasui
 cargo install --path .
 ```
 
-This builds the optimized release binary and installs `monitoringtui` into your Cargo `bin` directory (`~/.cargo/bin` or `$CARGO_HOME/bin`).
+This builds the optimized release binary and installs `tasui` into your Cargo `bin` directory (`~/.cargo/bin` or `$CARGO_HOME/bin`).
 
 To install without NVIDIA NVML support:
 
@@ -52,7 +52,7 @@ cargo install --path . --no-default-features
 ## Usage & CLI Options
 
 ```bash
-monitoringtui [OPTIONS]
+tasui [OPTIONS]
 ```
 
 | Option | Description |
@@ -62,8 +62,8 @@ monitoringtui [OPTIONS]
 | `-c, --config <PATH>` | Path to custom `config.toml` |
 | `--theme <PRESET\|PATH>` | Built-in preset name or path to a `theme.toml` file |
 | `--list-themes` | List all built-in theme presets and exit |
-| `--init-config [PATH]` | Write commented `config.toml` template to `~/.config/monitoringtui/config.toml` (or `PATH`) |
-| `--init-theme [PATH]` | Write 11-token `theme.toml` template to `~/.config/monitoringtui/theme.toml` (or `PATH`) |
+| `--init-config [PATH]` | Write commented `config.toml` template to `~/.config/tasui/config.toml` (or `PATH`) |
+| `--init-theme [PATH]` | Write 11-token `theme.toml` template to `~/.config/tasui/theme.toml` (or `PATH`) |
 | `-h, --help` | Print help information |
 | `-V, --version` | Print version |
 
@@ -116,10 +116,10 @@ monitoringtui [OPTIONS]
 Generate the default config file with:
 
 ```bash
-monitoringtui --init-config
+tasui --init-config
 ```
 
-Default location: `$XDG_CONFIG_HOME/monitoringtui/config.toml` (or `~/.config/monitoringtui/config.toml`). See [examples/config.toml](examples/config.toml):
+Default location: `$XDG_CONFIG_HOME/tasui/config.toml` (or `~/.config/tasui/config.toml`). See [examples/config.toml](examples/config.toml):
 
 ```toml
 [appearance]
@@ -145,10 +145,10 @@ default_tab = "performance"     # "performance" | "apps"
 
 Themes use a **single-source TOML file** with **11 semantic tokens** (containers, chart fills, and grid tones are derived automatically). Use `"transparent"` or `"reset"` for `background` to inherit your terminal's background.
 
-Generate a starter theme at `~/.config/monitoringtui/theme.toml`:
+Generate a starter theme at `~/.config/tasui/theme.toml`:
 
 ```bash
-monitoringtui --init-theme
+tasui --init-theme
 ```
 
 ```toml
@@ -173,7 +173,7 @@ Switch anytime by pressing `c` inside the app, passing `--theme <name>`, or sett
 
 ### `matugen` Integration
 
-A ready-to-use TOML template for `matugen` is included at [examples/matugen-theme.toml](examples/matugen-theme.toml). Point `matugen` to output `~/.config/monitoringtui/theme.toml`, then press `R` inside `monitoringtui` to reload.
+A ready-to-use TOML template for `matugen` is included at [examples/matugen-theme.toml](examples/matugen-theme.toml). Point `matugen` to output `~/.config/tasui/theme.toml`, then press `R` inside `tasui` to reload.
 
 ---
 

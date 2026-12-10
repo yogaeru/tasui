@@ -1,11 +1,11 @@
-# monitoringtui Appearance & Behavior Configuration
-# Copy to ~/.config/monitoringtui/config.toml
+# tasui Appearance & Behavior Configuration
+# Copy to ~/.config/tasui/config.toml
 # Press 'R' inside the TUI to reload config.toml and theme.toml.
 
 [appearance]
 # Built-in presets: kanagawa, catppuccin-mocha, catppuccin-macchiato, nord, dracula,
 #                   tokyo-night, gruvbox, rose-pine, everforest, one-dark
-# Or set a path to a custom theme.toml file: "~/.config/monitoringtui/theme.toml"
+# Or set a path to a custom theme.toml file: "~/.config/tasui/theme.toml"
 theme = "kanagawa"
 
 # Border style: "rounded" | "plain" | "double" | "thick" | "none"

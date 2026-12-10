@@ -296,16 +296,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "monitoringtui"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "libc",
- "nvml-wrapper",
- "ratatui",
-]
-
-[[package]]
 name = "nvml-wrapper"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -527,6 +517,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tasui"
+version = "0.1.0"
+dependencies = [
+ "crossterm",
+ "libc",
+ "nvml-wrapper",
+ "ratatui",
 ]
 
 [[package]]

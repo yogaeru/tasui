@@ -380,7 +380,7 @@ impl Theme {
     /// Resolve a theme from:
     /// 1) Preset name (e.g. "catppuccin-mocha", "nord", "dracula")
     /// 2) Explicit TOML file path (supports ~/ expansion)
-    /// 3) Default user theme file (`~/.config/monitoringtui/theme.toml`)
+    /// 3) Default user theme file (`~/.config/tasui/theme.toml`)
     /// 4) Built-in `default` preset
     pub fn resolve(spec: Option<&str>, transparent_bg: bool) -> (Self, Option<String>) {
         if let Some(raw) = spec {
@@ -586,8 +586,8 @@ fn parse_toml_string(raw: &str) -> Option<String> {
     }
 }
 
-const DEFAULT_TOML_TEMPLATE: &str = r##"# monitoringtui Material You Theme (Single-Source TOML, 11 Tokens — Kanagawa Default)
-# Place at ~/.config/monitoringtui/theme.toml
+const DEFAULT_TOML_TEMPLATE: &str = r##"# tasui Material You Theme (Single-Source TOML, 11 Tokens — Kanagawa Default)
+# Place at ~/.config/tasui/theme.toml
 # Press 'R' inside the TUI to reload changes, or press 'c' to switch presets live.
 # Tip: Use "transparent" or "reset" for background to inherit terminal transparency.
 

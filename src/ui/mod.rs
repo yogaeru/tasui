@@ -174,7 +174,7 @@ fn render_top_bar(f: &mut Frame, app: &mut App, area: Rect) {
             format!(" {} [b] Sidebar {}", icons.sidebar, icons.chevron_right)
         }
     } else {
-        format!(" {} monitoringtui", icons.perf)
+        format!(" {} tasui", icons.perf)
     };
     f.render_widget(
         Paragraph::new(Span::styled(left_label, Style::default().fg(t.muted)))

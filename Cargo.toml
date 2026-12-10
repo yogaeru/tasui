@@ -1,5 +1,5 @@
 [package]
-name = "monitoringtui"
+name = "tasui"
 version = "0.1.0"
 edition = "2024"
 description = "Lightweight Linux system monitor TUI inspired by Task Manager & Mission Center"
