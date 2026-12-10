@@ -104,23 +104,48 @@ fn render_sidebar(
         return;
     }
 
-    let card_h: u16 = if inner.height >= 15 { 5 } else { 4 };
-    let visible_cards = (inner.height / card_h).max(1) as usize;
+    let dev_count = app.perf.devices.len();
+    if dev_count == 0 {
+        return;
+    }
+
+    let card_h: u16 = if inner.height >= 18 { 6 } else { 5 };
+    let needs_scroll = (dev_count as u16) * card_h > inner.height;
+    let avail_h = if needs_scroll && inner.height > 5 {
+        inner.height - 1
+    } else {
+        inner.height
+    };
+
+    let visible_cards = ((avail_h / card_h).max(1) as usize).min(dev_count);
     app.hit_map.sidebar_viewport_cards = visible_cards;
     app.ensure_sidebar_selection_visible();
 
-    let start = app.perf.sidebar_scroll;
-    let end = (start + visible_cards).min(app.perf.devices.len());
+    let start = app
+        .perf
+        .sidebar_scroll
+        .min(dev_count.saturating_sub(visible_cards));
+    let end = (start + visible_cards).min(dev_count);
+    app.perf.sidebar_scroll = start;
 
-    for (slot, dev_idx) in (start..end).enumerate() {
+    let count_shown = end.saturating_sub(start) as u16;
+    let gap: u16 = if count_shown > 1 && count_shown * card_h + (count_shown - 1) <= avail_h {
+        1
+    } else {
+        0
+    };
+
+    let mut cur_y = inner.y;
+    for dev_idx in start..end {
         let kind = app.perf.devices[dev_idx];
         let selected = dev_idx == app.perf.selected_device;
         let card_rect = Rect {
             x: inner.x,
-            y: inner.y + (slot as u16) * card_h,
+            y: cur_y,
             width: inner.width,
             height: card_h,
         };
+        cur_y = cur_y.saturating_add(card_h + gap);
         app.hit_map.device_cards.push((card_rect, dev_idx));
 
         let card_bg = if selected { t.surface_high } else { t.surface };
@@ -165,7 +190,7 @@ fn render_sidebar(
                 let temp_s = snap
                     .cpu
                     .temp_celsius
-                    .map(|c| format!(" • {c:.0}°C"))
+                    .map(|c| format!("{} {c:.0}°C", icons.temp))
                     .unwrap_or_default();
                 render_card_text(
                     f,
@@ -174,16 +199,11 @@ fn render_sidebar(
                     t.text,
                     t.muted,
                     t.cpu,
+                    t.warning,
                     &truncate_ellipsis(&format!("{} CPU", icons.cpu), tw),
                     &truncate_ellipsis(&snap.cpu.static_info.model_name, tw),
-                    &truncate_ellipsis(
-                        &format!(
-                            "{}  {:.2} GHz{temp_s}",
-                            format_pct(snap.cpu.utilization_pct),
-                            snap.cpu.current_speed_ghz
-                        ),
-                        tw,
-                    ),
+                    &truncate_ellipsis(&format_pct(snap.cpu.utilization_pct), tw),
+                    &truncate_ellipsis(&temp_s, tw),
                 );
             }
             DeviceKind::Memory => {
@@ -200,6 +220,11 @@ fn render_sidebar(
                     format_bytes_compact(snap.memory.in_use_bytes),
                     format_bytes_compact(snap.memory.total_bytes)
                 );
+                let swap_s = if snap.memory.swap_total_bytes > 0 {
+                    format!("Swap {}", format_pct(snap.memory.swap_pct))
+                } else {
+                    String::new()
+                };
                 render_card_text(
                     f,
                     text_area,
@@ -207,9 +232,11 @@ fn render_sidebar(
                     t.text,
                     t.muted,
                     t.memory,
+                    t.tertiary,
                     &truncate_ellipsis(&format!("{} Memory", icons.memory), tw),
                     &truncate_ellipsis(&sub, tw),
                     &truncate_ellipsis(&format!("{} used", format_pct(snap.memory.usage_pct)), tw),
+                    &truncate_ellipsis(&swap_s, tw),
                 );
             }
             DeviceKind::Gpu(i) => {
@@ -224,7 +251,7 @@ fn render_sidebar(
                     );
                     let temp_s = gpu
                         .temp_celsius
-                        .map(|c| format!(" • {c:.0}°C"))
+                        .map(|c| format!("{} {c:.0}°C", icons.temp))
                         .unwrap_or_default();
                     render_card_text(
                         f,
@@ -233,12 +260,11 @@ fn render_sidebar(
                         t.text,
                         t.muted,
                         t.gpu,
+                        t.warning,
                         &truncate_ellipsis(&format!("{} {}", icons.gpu, gpu.display_name), tw),
                         &truncate_ellipsis(&gpu.model, tw),
-                        &truncate_ellipsis(
-                            &format!("{}{temp_s}", format_pct(gpu.utilization_pct)),
-                            tw,
-                        ),
+                        &truncate_ellipsis(&format_pct(gpu.utilization_pct), tw),
+                        &truncate_ellipsis(&temp_s, tw),
                     );
                 }
             }
@@ -254,7 +280,7 @@ fn render_sidebar(
                     );
                     let temp_s = disk
                         .temp_celsius
-                        .map(|c| format!(" • {c:.0}°C"))
+                        .map(|c| format!("{} {c:.0}°C", icons.temp))
                         .unwrap_or_default();
                     render_card_text(
                         f,
@@ -263,9 +289,11 @@ fn render_sidebar(
                         t.text,
                         t.muted,
                         t.disk,
+                        t.warning,
                         &truncate_ellipsis(&format!("{} {}", icons.disk, disk.display_name), tw),
                         &truncate_ellipsis(&disk.model, tw),
-                        &truncate_ellipsis(&format!("{}{temp_s}", format_pct(disk.active_pct)), tw),
+                        &truncate_ellipsis(&format_pct(disk.active_pct), tw),
+                        &truncate_ellipsis(&temp_s, tw),
                     );
                 }
             }
@@ -291,13 +319,12 @@ fn render_sidebar(
                         NetKind::Wired => icons.net_wired,
                         _ => icons.net_other,
                     };
-                    let rate = if !net.is_up && net.operstate == "Unavailable" {
-                        "Unavailable".to_string()
+                    let (m1, m2) = if !net.is_up && net.operstate == "Unavailable" {
+                        (String::new(), String::new())
                     } else {
-                        format!(
-                            "↓{} ↑{}",
-                            format_rate_bits(net.rx_bytes_per_sec),
-                            format_rate_bits(net.tx_bytes_per_sec)
+                        (
+                            format!("↓ {}", format_rate_bits(net.rx_bytes_per_sec)),
+                            format!("↑ {}", format_rate_bits(net.tx_bytes_per_sec)),
                         )
                     };
                     render_card_text(
@@ -306,13 +333,43 @@ fn render_sidebar(
                         card_bg,
                         t.text,
                         t.muted,
+                        t.network_rx,
                         t.network_tx,
                         &truncate_ellipsis(&format!("{icon} {}", net.display_name), tw),
                         &truncate_ellipsis(&net.operstate, tw),
-                        &truncate_ellipsis(&rate, tw),
+                        &truncate_ellipsis(&m1, tw),
+                        &truncate_ellipsis(&m2, tw),
                     );
                 }
             }
+        }
+    }
+
+    if needs_scroll && inner.height > 5 {
+        let above = start;
+        let below = dev_count.saturating_sub(end);
+        let hint = match (above > 0, below > 0) {
+            (true, true) => format!("▲ {above} above  •  ▼ {below} below"),
+            (true, false) => format!("▲ {above} more above"),
+            (false, true) => format!("▼ {below} more below"),
+            (false, false) => String::new(),
+        };
+        if !hint.is_empty() {
+            let hint_rect = Rect {
+                x: inner.x,
+                y: inner.y + inner.height - 1,
+                width: inner.width,
+                height: 1,
+            };
+            f.render_widget(
+                Paragraph::new(Span::styled(
+                    truncate_ellipsis(&hint, inner.width as usize),
+                    Style::default().fg(t.muted),
+                ))
+                .alignment(ratatui::layout::Alignment::Center)
+                .style(Style::default().bg(t.surface)),
+                hint_rect,
+            );
         }
     }
 }
@@ -324,32 +381,70 @@ fn render_card_text(
     bg: Color,
     title_fg: Color,
     sub_fg: Color,
-    accent_fg: Color,
+    accent1_fg: Color,
+    accent2_fg: Color,
     title: &str,
     subtitle: &str,
-    metric: &str,
+    metric1: &str,
+    metric2: &str,
 ) {
-    let lines = if area.height >= 3 {
-        vec![
-            Line::from(Span::styled(
-                title.to_string(),
-                Style::default().fg(title_fg).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(subtitle.to_string(), Style::default().fg(sub_fg))),
-            Line::from(Span::styled(
-                metric.to_string(),
-                Style::default().fg(accent_fg).add_modifier(Modifier::BOLD),
-            )),
-        ]
+    let mut lines = vec![Line::from(Span::styled(
+        title.to_string(),
+        Style::default().fg(title_fg).add_modifier(Modifier::BOLD),
+    ))];
+
+    if area.height >= 4 {
+        lines.push(Line::from(Span::styled(
+            subtitle.to_string(),
+            Style::default().fg(sub_fg),
+        )));
+        if !metric1.is_empty() {
+            lines.push(Line::from(Span::styled(
+                metric1.to_string(),
+                Style::default().fg(accent1_fg).add_modifier(Modifier::BOLD),
+            )));
+        }
+        if !metric2.is_empty() {
+            lines.push(Line::from(Span::styled(
+                metric2.to_string(),
+                Style::default().fg(accent2_fg).add_modifier(Modifier::BOLD),
+            )));
+        }
+    } else if area.height == 3 {
+        if metric1.is_empty() {
+            lines.push(Line::from(Span::styled(
+                subtitle.to_string(),
+                Style::default().fg(sub_fg),
+            )));
+        } else {
+            lines.push(Line::from(Span::styled(
+                metric1.to_string(),
+                Style::default().fg(accent1_fg).add_modifier(Modifier::BOLD),
+            )));
+            if !metric2.is_empty() {
+                lines.push(Line::from(Span::styled(
+                    metric2.to_string(),
+                    Style::default().fg(accent2_fg).add_modifier(Modifier::BOLD),
+                )));
+            } else {
+                lines.push(Line::from(Span::styled(
+                    subtitle.to_string(),
+                    Style::default().fg(sub_fg),
+                )));
+            }
+        }
+    } else if !metric1.is_empty() {
+        lines.push(Line::from(Span::styled(
+            metric1.to_string(),
+            Style::default().fg(accent1_fg).add_modifier(Modifier::BOLD),
+        )));
     } else {
-        vec![
-            Line::from(Span::styled(
-                title.to_string(),
-                Style::default().fg(title_fg).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(metric.to_string(), Style::default().fg(accent_fg))),
-        ]
-    };
+        lines.push(Line::from(Span::styled(
+            subtitle.to_string(),
+            Style::default().fg(sub_fg),
+        )));
+    }
+
     f.render_widget(Paragraph::new(lines).style(Style::default().bg(bg)), area);
 }
 
@@ -365,13 +460,24 @@ fn split_detail_header_body(
     let t = &app.theme;
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(2), Constraint::Min(6)])
+        .constraints([Constraint::Length(3), Constraint::Min(6)])
         .split(area);
 
+    f.render_widget(
+        Block::default().style(Style::default().bg(t.background)),
+        chunks[0],
+    );
+
+    let header_mid = Rect {
+        x: chunks[0].x,
+        y: chunks[0].y + 1,
+        width: chunks[0].width,
+        height: 1,
+    };
     let header = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(42), Constraint::Percentage(58)])
-        .split(chunks[0]);
+        .split(header_mid);
 
     f.render_widget(
         Paragraph::new(Line::from(vec![
@@ -597,7 +703,7 @@ fn render_cpu_per_core_grid(f: &mut Frame, app: &App, cpu: &CpuSnapshot, area: R
     let row_rects = Layout::default()
         .direction(Direction::Vertical)
         .constraints(row_constraints)
-        .spacing(if is_borderless { 1 } else { 0 })
+        .spacing(0)
         .split(area);
 
     for r in 0..rows {
@@ -605,7 +711,7 @@ fn render_cpu_per_core_grid(f: &mut Frame, app: &App, cpu: &CpuSnapshot, area: R
         let col_rects = Layout::default()
             .direction(Direction::Horizontal)
             .constraints(col_constraints)
-            .spacing(1)
+            .spacing(if is_borderless { 1 } else { 0 })
             .split(row_rects[r]);
         for c in 0..cols {
             let idx = r * cols + c;
