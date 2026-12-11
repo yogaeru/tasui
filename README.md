@@ -2,7 +2,25 @@
 
 A lightweight Linux system monitor TUI written in **Rust + Ratatui**, inspired by **Windows Task Manager** and **Linux Mission Center**.
 
-It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NVML without spawning background polling subprocesses, keeping resource overhead minimal while delivering smooth 1-minute Braille area charts, grouped App/Process management, Vim navigation, `btop`-style signal controls, and TOML-based theming.
+`tasui` reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NVML without spawning background polling subprocesses—keeping overhead minimal while delivering smooth 1-minute Braille area charts, grouped App/Process management, Vim navigation, `btop`-style signal controls, and TOML-based theming.
+
+
+
+## Table of Contents
+
+- [Preview](#preview)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+  - [NVIDIA GPU Users (Default)](#nvidia-gpu-users-default)
+  - [Non-NVIDIA Users (AMD / Intel / CPU-only)](#non-nvidia-users-amd--intel--cpu-only)
+  - [Build from Source](#build-from-source)
+- [Usage & CLI Options](#usage--cli-options)
+- [Keybindings](#keybindings)
+- [Configuration (`config.toml`)](#configuration-configtoml)
+- [Theming](#theming)
+- [Project Structure](#project-structure)
+- [License](#license)
 
 ---
 
@@ -16,43 +34,59 @@ It reads telemetry directly from `/proc`, `/sys`, `libc`, and optional NVIDIA NV
 
 ## Features
 
-- **Mission Center & Task Manager Layout**
-  - **Performance Tab (`1`)**: Scrollable `Devices` sidebar with live mini-graphs, high-resolution Unicode Braille 1-minute area charts, and hardware metrics/specs for **CPU** (plus Per-Core Grid mode), **Memory** (with segmented composition bar & Swap gauge), **GPU** (NVIDIA NVML + AMD/Intel DRM sysfs), **Drives** (NVMe/SSD/HDD active %, Read/Write rates, temperature, mounts), and **Network** (Wired/Wireless/Bridge/Other throughput, IPv4/IPv6, MAC, link speed).
-  - **Apps Tab (`2`)**: Groups desktop applications (via `.desktop` entries and systemd/flatpak cgroup scopes, aggregating all descendant processes) separately from background `Processes` trees, with live filtering and keyboard or clickable column sorting (`Name`, `PID`, `CPU`, `Memory`, `Swap`, `Drive`, and when a GPU is present: `GPU` & `GPU Mem`).
-- **Vim-First Navigation & `btop`-Style Process Control**
-  - Full Vim motions (`h/j/k/l`, `gg`/`G`, `Ctrl+d`/`Ctrl+u`, `zo`/`zc`/`za`/`zM`/`zR`, `gt`/`gT`, `/` search + `n`/`N`) and mouse support (click, scroll, drag-to-resize sidebars).
-  - Quick process termination: `t` (`SIGTERM` with confirmation), `K` / `X` (`SIGKILL` with confirmation), and `s` (`btop`-style Signal Picker for `SIGTERM`, `SIGKILL`, `SIGINT`, `SIGHUP`, `SIGSTOP`, `SIGCONT`), acting on either a single process or an entire App group.
-- **Dynamic Sidebars & Built-in Size Gate**
-  - Resize left and right Performance sidebars live with `[` / `]`, `{` / `}`, reset with `0`, or drag the sidebar borders directly with the mouse.
-  - Built-in minimum terminal size gate (`90×24`) prevents garbled layouts on tiny windows, while responsive multi-column fallbacks keep charts and hardware specs visible on compact terminals.
-- **Unified TOML Configuration & Themes**
-  - Pure TOML config (`~/.config/tasui/config.toml`) for borders (`rounded`, `plain`, `double`, `thick`, `none`), JetBrainsMono Nerd Font icons (`icons = true` by default), transparent background, gridlines, and default sidebar widths.
-  - TOML-based themes (`~/.config/tasui/theme.toml`) with **10 built-in presets** (Kanagawa by default), an interactive **Live Preview Theme Picker (`c`)**, and instant reload (`R`).
+- **Performance Tab (`1`)** — Compact `Devices` sidebar with live Braille mini-graphs and 1-minute area charts for **CPU** (plus Per-Core Grid `v`), **Memory** (segmented composition bar & Swap), **GPU** (NVIDIA NVML + AMD/Intel DRM), **Drives** (NVMe/SSD/HDD I/O & temps), **Network** (Rx/Tx, IPs, link speed), and **Battery** (power, charge, health, cycles).
+- **Apps Tab (`2`)** — Groups desktop apps (`.desktop` / cgroup scopes) separately from background `Processes`, with proportional memory accounting (`PSS` / `PSS Anon+Shmem`), live search (`/`), Tree ↔ Flat toggle (`T`), and sortable columns (including `GPU` & `GPU Mem` when available).
+- **Vim Navigation & `btop`-Style Control** — Vim motions (`h/j/k/l`, `gg`/`G`, `Ctrl+d`/`Ctrl+u`, `zo`/`zc`/`za`/`zM`/`zR`, `gt`/`gT`), mouse click/scroll/drag, quick kill (`t` `SIGTERM`, `K`/`X` `SIGKILL`), Signal Picker (`s`), and Process Details (`Enter`/`i`).
+- **Dynamic Layout & Transparent Themes** — Live-resizable sidebars (`[`/`]`, `{`/`}`, `0` reset, or mouse drag), `90×24` minimum size gate, unified `config.toml`, 10 built-in presets with live preview (`c`), `R` reload, and true terminal transparency (`transparent_background = true`).
 
 ---
 
-## Requirements & Font
+## Requirements
 
-- **OS**: Linux (`/proc`, `/sys`, optional `libnvidia-ml.so.1` for NVIDIA GPUs)
-- **Toolchain**: Rust (edition 2024)
+- **OS**: Linux (`/proc`, `/sys`)
+- **Toolchain**: Rust (`edition = "2024"`, `cargo`)
+- **Optional (NVIDIA GPUs)**: NVIDIA driver (`libnvidia-ml.so.1`) — only needed if building with the default `nvidia` feature
 - **Recommended Font**: **JetBrainsMono Nerd Font** (enabled by default; set `icons = false` in `config.toml` for plain Unicode/ASCII fallback)
 
 ---
 
 ## Installation
 
+Make sure `~/.cargo/bin` (or `$CARGO_HOME/bin`) is in your `PATH`.
+
+### NVIDIA GPU Users (Default)
+
+The default build enables the `nvidia` feature (`nvml-wrapper`) for full NVIDIA GPU & per-PID VRAM telemetry alongside AMD/Intel DRM support:
+
 ```bash
-git clone <your-repo-url>
-cd tasui
-cargo install --path .
+cargo install --git https://github.com/yogaeru/tasui.git
 ```
 
-This builds the optimized release binary and installs `tasui` into your Cargo `bin` directory (`~/.cargo/bin` or `$CARGO_HOME/bin`).
+### Non-NVIDIA Users (AMD / Intel / CPU-only)
 
-To install without NVIDIA NVML support:
+If you do **not** have an NVIDIA GPU (or don't want to link against NVML), disable default features with `--no-default-features`. AMD/Intel GPU monitoring via DRM sysfs still works out of the box:
 
 ```bash
+cargo install --git https://github.com/yogaeru/tasui.git --no-default-features
+```
+
+### Build from Source
+
+```bash
+git clone https://github.com/yogaeru/tasui.git
+cd tasui
+
+# With NVIDIA NVML support (default):
+cargo install --path .
+
+# Without NVIDIA NVML support (AMD / Intel / CPU-only):
 cargo install --path . --no-default-features
+```
+
+To uninstall later:
+
+```bash
+cargo uninstall tasui
 ```
 
 ---
@@ -134,18 +168,26 @@ Default location: `$XDG_CONFIG_HOME/tasui/config.toml` (or `~/.config/tasui/conf
 theme = "kanagawa"              # preset name or path to theme.toml
 border_style = "rounded"        # "rounded" | "plain" | "double" | "thick" | "none"
 icons = true                    # JetBrainsMono Nerd Font glyphs
-transparent_background = false  # inherit terminal background (Color::Reset)
+transparent_background = false  # inherit terminal background & panel surfaces (Color::Reset)
 show_grid = true                # subtle grid lines inside 1-minute charts
 
 [layout]
-left_sidebar_width = 36         # 22..56 cols
-right_sidebar_width = 40        # 26..60 cols
+left_sidebar_width = 32         # 22..56 cols
+right_sidebar_width = 34        # 26..36 cols
 show_sidebar = true
 
 [behavior]
 interval_ms = 1000              # 250..10000 ms
 default_tab = "performance"     # "performance" | "apps"
+process_memory_mode = "pss"     # "pss" (full PSS) | "pss-anon" (strict Anon+Shmem)
 ```
+
+#### Process Memory Modes (`process_memory_mode`)
+
+- **`"pss"`** *(default)* — Reads full **Proportional Set Size (`Pss`)** and **`SwapPss`** from `/proc/<pid>/smaps_rollup` (falling back to `VmRSS` / `VmSwap` when unreadable). Prevents double-counting shared pages across multi-process apps (browsers, Electron, Steam) while keeping binary/library footprint included.
+- **`"pss-anon"`** — Reads **`Pss_Anon + Pss_Shmem`** (falling back to `RssAnon + RssShmem`), excluding reclaimable file-backed cache (`Pss_File`) so the sum of all processes never exceeds system `In use`.
+
+Press `R` inside `tasui` after editing `config.toml` to apply changes live without restarting.
 
 ---
 
@@ -179,12 +221,13 @@ src/
 │   ├── disk.rs        # /sys/block, /proc/diskstats, NVMe hwmon temps, mounts
 │   ├── network.rs     # /sys/class/net, /proc/net/dev, libc::getifaddrs IPs
 │   ├── gpu.rs         # Optional NVIDIA NVML & AMD/Intel DRM sysfs + per-PID GPU/VRAM
+│   ├── battery.rs     # /sys/class/power_supply energy/charge, health & thresholds
 │   └── process.rs     # .desktop/cgroup App grouping, process tree, safe libc::kill
 └── ui/
     ├── mod.rs         # Root layout, top/footer bars, built-in minimum size gate
     ├── icons.rs       # JetBrainsMono Nerd Font glyphs & plain fallback
-    ├── format.rs      # Byte/bit/uptime/percentage formatters
-    ├── performance.rs # Devices sidebar, detail charts, responsive stats panel
+    ├── format.rs      # Byte/bit/uptime/percentage/duration formatters
+    ├── performance.rs # Compact Devices sidebar, detail charts, responsive stats panel
     ├── apps.rs        # Collapsible Apps & Processes table
     ├── modals.rs      # Confirm Kill, Signal Picker, Details, Help, Theme Picker
     └── widgets/

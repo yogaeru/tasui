@@ -29,3 +29,8 @@ show_sidebar = true
 [behavior]
 interval_ms = 1000
 default_tab = "performance"
+
+# Per-process memory metric in the Apps tab:
+# "pss"      -> Full PSS (Pss_Anon + Pss_File + Pss_Shmem, fallback VmRSS)
+# "pss-anon" -> Strict non-reclaimable PSS (Pss_Anon + Pss_Shmem, fallback RssAnon + RssShmem)
+process_memory_mode = "pss"

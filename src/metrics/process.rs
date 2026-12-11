@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::config::ProcessMemoryMode;
 use crate::metrics::gpu::ProcessGpuUsage;
 
 #[derive(Debug, Clone)]
@@ -339,6 +340,7 @@ impl ProcessCollector {
         &mut self,
         total_cpu_ticks_delta: u64,
         pid_gpu_map: &HashMap<u32, ProcessGpuUsage>,
+        mem_mode: ProcessMemoryMode,
     ) -> ProcessSnapshot {
         let now = Instant::now();
         let dt_secs = self
@@ -400,11 +402,27 @@ impl ProcessCollector {
                 0.0
             };
 
-            let memory_bytes = if status.vm_rss_bytes > 0 {
-                status.vm_rss_bytes
+            let smaps = if stat.rss_pages > 0 && (status.uid == self.self_uid || self.self_uid == 0)
+            {
+                fs::read_to_string(pdir.join("smaps_rollup"))
+                    .ok()
+                    .map(|s| parse_proc_pid_smaps_rollup(&s))
             } else {
-                stat.rss_pages.saturating_mul(self.page_size)
+                None
             };
+
+            let memory_bytes = select_process_memory_bytes(
+                mem_mode,
+                smaps.as_ref(),
+                &status,
+                stat.rss_pages,
+                self.page_size,
+            );
+
+            let swap_bytes = smaps
+                .as_ref()
+                .and_then(|s| s.swap_pss_bytes)
+                .unwrap_or(status.vm_swap_bytes);
 
             let display_name = if !cmdline.is_empty() {
                 if let Some(app_name) = self
@@ -432,7 +450,7 @@ impl ProcessCollector {
                 threads: status.threads.max(stat.num_threads),
                 cpu_pct,
                 memory_bytes,
-                swap_bytes: status.vm_swap_bytes,
+                swap_bytes,
                 drive_bytes_per_sec,
                 gpu_pct: gpu.gpu_pct.clamp(0.0, 100.0),
                 gpu_mem_bytes: gpu.vram_bytes,
@@ -500,7 +518,24 @@ pub struct ParsedPidStatus {
     pub uid: u32,
     pub threads: u32,
     pub vm_rss_bytes: u64,
+    pub rss_anon_bytes: Option<u64>,
+    pub rss_shmem_bytes: Option<u64>,
     pub vm_swap_bytes: u64,
+}
+
+impl ParsedPidStatus {
+    /// Non-reclaimable resident memory (`RssAnon + RssShmem`), excluding file-backed page cache (`RssFile`).
+    pub fn in_use_bytes(&self) -> Option<u64> {
+        if self.rss_anon_bytes.is_some() || self.rss_shmem_bytes.is_some() {
+            Some(
+                self.rss_anon_bytes
+                    .unwrap_or(0)
+                    .saturating_add(self.rss_shmem_bytes.unwrap_or(0)),
+            )
+        } else {
+            None
+        }
+    }
 }
 
 pub fn parse_proc_pid_status(content: &str) -> ParsedPidStatus {
@@ -528,6 +563,16 @@ pub fn parse_proc_pid_status(content: &str) -> ParsedPidStatus {
                     .unwrap_or(0);
                 out.vm_rss_bytes = kib.saturating_mul(1024);
             }
+            "RssAnon" => {
+                if let Some(kib) = v.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    out.rss_anon_bytes = Some(kib.saturating_mul(1024));
+                }
+            }
+            "RssShmem" => {
+                if let Some(kib) = v.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    out.rss_shmem_bytes = Some(kib.saturating_mul(1024));
+                }
+            }
             "VmSwap" => {
                 let kib = v
                     .split_whitespace()
@@ -540,6 +585,97 @@ pub fn parse_proc_pid_status(content: &str) -> ParsedPidStatus {
         }
     }
     out
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ParsedSmapsRollup {
+    pub pss_bytes: Option<u64>,
+    pub pss_anon_bytes: Option<u64>,
+    pub pss_shmem_bytes: Option<u64>,
+    pub swap_pss_bytes: Option<u64>,
+}
+
+impl ParsedSmapsRollup {
+    /// Proportional non-reclaimable memory (`Pss_Anon + Pss_Shmem`), excluding file-backed page cache (`Pss_File`).
+    pub fn in_use_bytes(&self) -> Option<u64> {
+        if self.pss_anon_bytes.is_some() || self.pss_shmem_bytes.is_some() {
+            Some(
+                self.pss_anon_bytes
+                    .unwrap_or(0)
+                    .saturating_add(self.pss_shmem_bytes.unwrap_or(0)),
+            )
+        } else {
+            None
+        }
+    }
+}
+
+/// Parse `/proc/<pid>/smaps_rollup` to extract proportional memory (`Pss`, `Pss_Anon`, `Pss_Shmem`)
+/// and proportional swap (`SwapPss`), avoiding double-counting shared pages and excluding reclaimable file cache.
+pub fn parse_proc_pid_smaps_rollup(content: &str) -> ParsedSmapsRollup {
+    let mut out = ParsedSmapsRollup::default();
+    for line in content.lines() {
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        match k.trim() {
+            "Pss" => {
+                if let Some(kib) = v.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    out.pss_bytes = Some(kib.saturating_mul(1024));
+                }
+            }
+            "Pss_Anon" => {
+                if let Some(kib) = v.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    out.pss_anon_bytes = Some(kib.saturating_mul(1024));
+                }
+            }
+            "Pss_Shmem" => {
+                if let Some(kib) = v.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    out.pss_shmem_bytes = Some(kib.saturating_mul(1024));
+                }
+            }
+            "SwapPss" => {
+                if let Some(kib) = v.split_whitespace().next().and_then(|s| s.parse::<u64>().ok()) {
+                    out.swap_pss_bytes = Some(kib.saturating_mul(1024));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+pub fn select_process_memory_bytes(
+    mode: ProcessMemoryMode,
+    smaps: Option<&ParsedSmapsRollup>,
+    status: &ParsedPidStatus,
+    rss_pages: u64,
+    page_size: u64,
+) -> u64 {
+    match mode {
+        ProcessMemoryMode::Pss => {
+            if let Some(pss) = smaps.and_then(|s| s.pss_bytes) {
+                pss
+            } else if status.vm_rss_bytes > 0 {
+                status.vm_rss_bytes
+            } else {
+                rss_pages.saturating_mul(page_size)
+            }
+        }
+        ProcessMemoryMode::PssAnon => {
+            if let Some(pss_in_use) = smaps.and_then(|s| s.in_use_bytes()) {
+                pss_in_use
+            } else if let Some(status_in_use) = status.in_use_bytes() {
+                status_in_use
+            } else if let Some(pss) = smaps.and_then(|s| s.pss_bytes) {
+                pss
+            } else if status.vm_rss_bytes > 0 {
+                status.vm_rss_bytes
+            } else {
+                rss_pages.saturating_mul(page_size)
+            }
+        }
+    }
 }
 
 fn read_cmdline(path: &Path) -> String {
@@ -876,12 +1012,16 @@ Name:\tdiscord
 Uid:\t1000\t1000\t1000\t1000
 Threads:\t24
 VmRSS:\t  512000 kB
+RssAnon:\t  300000 kB
+RssFile:\t  200000 kB
+RssShmem:\t   12000 kB
 VmSwap:\t   10240 kB
 ";
         let parsed = parse_proc_pid_status(st);
         assert_eq!(parsed.uid, 1000);
         assert_eq!(parsed.threads, 24);
         assert_eq!(parsed.vm_rss_bytes, 512_000 * 1024);
+        assert_eq!(parsed.in_use_bytes(), Some(312_000 * 1024));
         assert_eq!(parsed.vm_swap_bytes, 10_240 * 1024);
     }
 
@@ -984,6 +1124,50 @@ StartupWMClass=discord
         assert_eq!(
             index.match_process("zed-editor", "/usr/lib/zed/zed-editor --socket", ""),
             Some("Zed".to_string())
+        );
+    }
+
+    #[test]
+    fn parse_smaps_rollup_extracts_pss_and_swap_pss() {
+        let content = "\
+5618691d4000-7ffefdd66000 ---p 00000000 00:00 0                          [rollup]
+Rss:              256000 kB
+Pss:              102400 kB
+Pss_Anon:          60000 kB
+Pss_File:          38400 kB
+Pss_Shmem:          4000 kB
+Shared_Clean:     153600 kB
+Swap:               8192 kB
+SwapPss:            4096 kB
+";
+        let parsed = parse_proc_pid_smaps_rollup(content);
+        assert_eq!(parsed.pss_bytes, Some(102_400 * 1024));
+        assert_eq!(parsed.in_use_bytes(), Some(64_000 * 1024));
+        assert_eq!(parsed.swap_pss_bytes, Some(4_096 * 1024));
+
+        let status = ParsedPidStatus {
+            uid: 1000,
+            threads: 4,
+            vm_rss_bytes: 256_000 * 1024,
+            rss_anon_bytes: Some(60_000 * 1024),
+            rss_shmem_bytes: Some(4_000 * 1024),
+            vm_swap_bytes: 8_192 * 1024,
+        };
+        assert_eq!(
+            select_process_memory_bytes(ProcessMemoryMode::Pss, Some(&parsed), &status, 0, 4096),
+            102_400 * 1024
+        );
+        assert_eq!(
+            select_process_memory_bytes(ProcessMemoryMode::PssAnon, Some(&parsed), &status, 0, 4096),
+            64_000 * 1024
+        );
+        assert_eq!(
+            select_process_memory_bytes(ProcessMemoryMode::Pss, None, &status, 0, 4096),
+            256_000 * 1024
+        );
+        assert_eq!(
+            select_process_memory_bytes(ProcessMemoryMode::PssAnon, None, &status, 0, 4096),
+            64_000 * 1024
         );
     }
 }

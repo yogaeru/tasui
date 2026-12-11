@@ -48,6 +48,27 @@ impl BorderKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ProcessMemoryMode {
+    /// Full Proportional Set Size (`Pss` from `smaps_rollup`, fallback `VmRSS`).
+    #[default]
+    Pss,
+    /// Strictly non-reclaimable process memory (`Pss_Anon + Pss_Shmem`, fallback `RssAnon + RssShmem`).
+    PssAnon,
+}
+
+impl ProcessMemoryMode {
+    pub fn parse(raw: &str) -> Result<Self, String> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "pss" | "full" | "pss_full" | "pss-full" => Ok(Self::Pss),
+            "pss-anon" | "pss_anon" | "anon" | "private" | "strict" => Ok(Self::PssAnon),
+            other => Err(format!(
+                "unknown process_memory_mode '{other}' (expected pss or pss-anon)"
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub theme: String,
@@ -60,6 +81,7 @@ pub struct Config {
     pub default_tab: String,
     pub show_sidebar: bool,
     pub show_grid: bool,
+    pub process_memory_mode: ProcessMemoryMode,
 }
 
 impl Default for Config {
@@ -75,6 +97,7 @@ impl Default for Config {
             default_tab: "performance".to_string(),
             show_sidebar: true,
             show_grid: true,
+            process_memory_mode: ProcessMemoryMode::Pss,
         }
     }
 }
@@ -160,6 +183,9 @@ impl Config {
                 "default_tab" => cfg.default_tab = parse_string(val, idx + 1)?,
                 "show_sidebar" => cfg.show_sidebar = parse_bool(val, idx + 1)?,
                 "show_grid" => cfg.show_grid = parse_bool(val, idx + 1)?,
+                "process_memory_mode" => {
+                    cfg.process_memory_mode = ProcessMemoryMode::parse(&parse_string(val, idx + 1)?)?;
+                }
                 _ => {}
             }
         }
@@ -251,6 +277,11 @@ interval_ms = 1000
 
 # Initial tab: "performance" or "apps"
 default_tab = "performance"
+
+# Per-process memory metric in the Apps tab:
+# "pss"      -> Full PSS (Pss_Anon + Pss_File + Pss_Shmem, fallback VmRSS)
+# "pss-anon" -> Strict non-reclaimable PSS (Pss_Anon + Pss_Shmem, fallback RssAnon + RssShmem)
+process_memory_mode = "pss"
 "##;
 
 #[cfg(test)]
@@ -275,6 +306,7 @@ mod tests {
             [behavior]
             interval_ms = 500
             default_tab = "apps"
+            process_memory_mode = "pss-anon"
         "##;
         let cfg = Config::parse_toml(toml).expect("valid config");
         assert_eq!(cfg.theme, "catppuccin-mocha");
@@ -287,14 +319,22 @@ mod tests {
         assert!(!cfg.show_sidebar);
         assert_eq!(cfg.interval_ms, 500);
         assert_eq!(cfg.default_tab, "apps");
+        assert_eq!(cfg.process_memory_mode, ProcessMemoryMode::PssAnon);
 
         let oversized = Config::parse_toml("right_sidebar_width = 90").expect("valid config");
         assert_eq!(oversized.right_sidebar_width, RIGHT_SIDEBAR_MAX_WIDTH);
+        assert_eq!(oversized.process_memory_mode, ProcessMemoryMode::Pss);
     }
 
     #[test]
     fn invalid_border_style_errors() {
         let err = Config::parse_toml(r#"border_style = "wavy""#).unwrap_err();
         assert!(err.contains("border_style"));
+    }
+
+    #[test]
+    fn invalid_process_memory_mode_errors() {
+        let err = Config::parse_toml(r#"process_memory_mode = "vsz""#).unwrap_err();
+        assert!(err.contains("process_memory_mode"));
     }
 }

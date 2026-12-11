@@ -211,8 +211,7 @@ impl GpuMonitor {
                                 self.nvml_last_max_ts[idx].max(s.timestamp);
                             let util_pct = sanitize_nvml_pct(s.sm_util)
                                 .max(sanitize_nvml_pct(s.enc_util))
-                                .max(sanitize_nvml_pct(s.dec_util))
-                                .max(sanitize_nvml_pct(s.mem_util));
+                                .max(sanitize_nvml_pct(s.dec_util));
                             let entry = gpu_pids.entry(s.pid).or_default();
                             entry.gpu_pct = entry.gpu_pct.max(util_pct);
                         }
@@ -374,6 +373,9 @@ struct ParsedDrmFdinfo {
 fn parse_drm_fdinfo(content: &str) -> Option<ParsedDrmFdinfo> {
     let mut is_drm = false;
     let mut out = ParsedDrmFdinfo::default();
+    let mut resident_vram = 0u64;
+    let mut memory_vram = 0u64;
+    let mut total_vram = 0u64;
     let mut fallback_resident = 0u64;
 
     for line in content.lines() {
@@ -394,13 +396,20 @@ fn parse_drm_fdinfo(content: &str) -> Option<ParsedDrmFdinfo> {
             {
                 out.engine_ns = out.engine_ns.saturating_add(ns);
             }
-        } else if matches!(
-            key,
-            "drm-memory-vram" | "drm-resident-vram" | "drm-total-vram"
-        ) {
+        } else if key == "drm-resident-vram" {
             is_drm = true;
             if let Some(b) = parse_size_with_unit(val) {
-                out.vram_bytes = out.vram_bytes.saturating_add(b);
+                resident_vram = resident_vram.saturating_add(b);
+            }
+        } else if key == "drm-memory-vram" {
+            is_drm = true;
+            if let Some(b) = parse_size_with_unit(val) {
+                memory_vram = memory_vram.saturating_add(b);
+            }
+        } else if key == "drm-total-vram" {
+            is_drm = true;
+            if let Some(b) = parse_size_with_unit(val) {
+                total_vram = total_vram.saturating_add(b);
             }
         } else if key == "drm-resident-memory" {
             is_drm = true;
@@ -413,9 +422,15 @@ fn parse_drm_fdinfo(content: &str) -> Option<ParsedDrmFdinfo> {
     if !is_drm {
         return None;
     }
-    if out.vram_bytes == 0 {
-        out.vram_bytes = fallback_resident;
-    }
+    out.vram_bytes = if resident_vram > 0 {
+        resident_vram
+    } else if memory_vram > 0 {
+        memory_vram
+    } else if total_vram > 0 {
+        total_vram
+    } else {
+        fallback_resident
+    };
     Some(out)
 }
 
@@ -573,6 +588,16 @@ drm-resident-memory:\t4096 KiB
         assert_eq!(parsed_intel.client_id, Some(7));
         assert_eq!(parsed_intel.engine_ns, 5_000_000);
         assert_eq!(parsed_intel.vram_bytes, 4096 * 1024);
+
+        let multi_vram_sample = "\
+drm-driver:\tamdgpu
+drm-client-id:\t9
+drm-resident-vram:\t64 MiB
+drm-memory-vram:\t64 MiB
+drm-total-vram:\t128 MiB
+";
+        let parsed_multi = parse_drm_fdinfo(multi_vram_sample).expect("multi vram drm fdinfo");
+        assert_eq!(parsed_multi.vram_bytes, 64 * 1024 * 1024);
     }
 
     #[test]

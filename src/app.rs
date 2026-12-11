@@ -379,6 +379,11 @@ impl App {
         self.theme = new_theme;
         self.perf.left_sidebar_width = self.config.left_sidebar_width;
         self.perf.right_sidebar_width = self.config.right_sidebar_width;
+        if let Some(tx) = &self.collector_tx {
+            let _ = tx.send(CollectorCommand::SetProcessMemoryMode(
+                self.config.process_memory_mode,
+            ));
+        }
         self.set_toast(format!("Reloaded ({})", self.theme.source_label), false);
     }
 

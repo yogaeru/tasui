@@ -11,6 +11,7 @@ use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::config::ProcessMemoryMode;
 use battery::{BatteryCollector, BatterySnapshot};
 use cpu::{CpuCollector, CpuSnapshot};
 use disk::{DiskCollector, DiskSnapshot};
@@ -78,6 +79,7 @@ pub enum CollectorCommand {
     SetInterval(Duration),
     SetPaused(bool),
     SetScanProcesses(bool),
+    SetProcessMemoryMode(ProcessMemoryMode),
     ForceRefresh,
     Shutdown,
 }
@@ -85,6 +87,7 @@ pub enum CollectorCommand {
 pub fn spawn_collector(
     initial_interval: Duration,
     initial_scan_processes: bool,
+    initial_process_memory_mode: ProcessMemoryMode,
     tx: mpsc::Sender<TelemetrySnapshot>,
 ) -> (mpsc::Sender<CollectorCommand>, JoinHandle<()>) {
     let (cmd_tx, cmd_rx) = mpsc::channel();
@@ -103,6 +106,7 @@ pub fn spawn_collector(
             let mut interval = initial_interval;
             let mut paused = false;
             let mut scan_processes = initial_scan_processes;
+            let mut process_memory_mode = initial_process_memory_mode;
             let mut last_proc_snapshot = ProcessSnapshot::default();
             let mut first_tick = true;
 
@@ -123,8 +127,11 @@ pub fn spawn_collector(
                     let cpu_raw = cpu.sample(None);
 
                     if do_procs {
-                        last_proc_snapshot =
-                            proc_col.sample(cpu_raw.total_cpu_ticks_delta, &pid_gpu_map);
+                        last_proc_snapshot = proc_col.sample(
+                            cpu_raw.total_cpu_ticks_delta,
+                            &pid_gpu_map,
+                            process_memory_mode,
+                        );
                     }
 
                     let mut cpu_snap = cpu_raw;
@@ -166,6 +173,13 @@ pub fn spawn_collector(
                             let turned_on = !scan_processes && s;
                             scan_processes = s;
                             if turned_on {
+                                break;
+                            }
+                        }
+                        Ok(CollectorCommand::SetProcessMemoryMode(m)) => {
+                            if process_memory_mode != m {
+                                process_memory_mode = m;
+                                first_tick = true;
                                 break;
                             }
                         }

@@ -272,6 +272,7 @@ fn run_tui(
     let (cmd_tx, collector_handle) = spawn_collector(
         Duration::from_millis(interval_ms),
         initial_tab == ActiveTab::Apps,
+        config.process_memory_mode,
         snap_tx,
     );
 
